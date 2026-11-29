@@ -28,6 +28,24 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 import env_utils
 
+# --dry-run prints the gcloud commands (pipe through scripts/mask_output.py) without running them.
+DRY_RUN = "--dry-run" in sys.argv
+
+# Each service runs as its own service account (least privilege), requires IAM auth,
+# and is invoked only by the orchestrator's service account.
+SA_PREFIX = "cs-"
+ORCHESTRATOR_SA_ID = "cs-creative-director"
+# Project roles: Vertex AI model calls and Cloud Logging writes.
+PROJECT_ROLES = ["roles/aiplatform.user", "roles/logging.logWriter"]
+# Request timeout per service (seconds). The Designer may wait on image quota backoff.
+TIMEOUTS = {"designer": 1800, "critic": 900}
+DEFAULT_TIMEOUT = 600
+
+
+def sa_email(sa_id: str, project_id: str) -> str:
+    return f"{sa_id}@{project_id}.iam.gserviceaccount.com"
+
+
 # Agent configuration for deployment
 AGENTS = [
     {
@@ -71,6 +89,13 @@ async def run_command_async(
     Returns:
         Tuple of (returncode, stdout, stderr)
     """
+    if DRY_RUN:
+        print("   [dry-run] " + " ".join(cmd))
+        if "--format=value(status.url)" in cmd:
+            return 0, f"https://{cmd[4]}-dry-run.run.app\n", ""
+        if "--format=value(projectNumber)" in cmd:
+            return 0, os.getenv("GOOGLE_CLOUD_PROJECT_NUMBER", "000000000000"), ""
+        return 0, "", ""
     process = await asyncio.create_subprocess_exec(
         *cmd, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE, cwd=cwd
     )
@@ -88,6 +113,9 @@ async def _add_secret_version(
     secret_id: str, value: str, project_id: str
 ) -> tuple[int, str, str]:
     """Add a version to an existing Secret Manager secret, passing the value via stdin."""
+    if DRY_RUN:
+        print(f"   [dry-run] gcloud secrets versions add {secret_id} --data-file=- (value via stdin)")
+        return 0, "", ""
     process = await asyncio.create_subprocess_exec(
         "gcloud", "secrets", "versions", "add", secret_id,
         "--data-file=-",
@@ -151,25 +179,20 @@ async def setup_notion_secrets(project_id: str) -> dict[str, str]:
 
 async def grant_pm_secret_access(project_id: str, secret_refs: dict[str, str]) -> None:
     """
-    Grant the Project Manager Cloud Run service account
+    Grant the Project Manager's own service account
     roles/secretmanager.secretAccessor on each Notion secret.
-    Uses the default Compute Engine SA (Cloud Run default).
     """
     if not secret_refs:
         return
 
-    _, project_number, _ = await run_command_async([
-        "gcloud", "projects", "describe", project_id,
-        "--format=value(projectNumber)",
-    ])
-    sa_email = f"{project_number.strip()}-compute@developer.gserviceaccount.com"
-    print(f"   Granting Secret Manager access to {sa_email}...")
+    pm_sa = sa_email(f"{SA_PREFIX}project-manager", project_id)
+    print(f"   Granting Secret Manager access to {pm_sa}...")
 
     for _, secret_path in secret_refs.items():
         secret_id = secret_path.split(":")[0]
         returncode, _, stderr = await run_command_async([
             "gcloud", "secrets", "add-iam-policy-binding", secret_id,
-            f"--member=serviceAccount:{sa_email}",
+            f"--member=serviceAccount:{pm_sa}",
             "--role=roles/secretmanager.secretAccessor",
             f"--project={project_id}",
             "--quiet",
@@ -205,7 +228,7 @@ async def deploy_single_agent(
     # Build environment variables
     # GOOGLE_CLOUD_LOCATION controls model routing - may be "global" for preview
     # models. Read from env rather than using the Cloud Run deployment region.
-    gemini_model = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
+    gemini_model = os.environ["GEMINI_MODEL"]  # checked in main_async
     model_location = os.getenv("GOOGLE_CLOUD_LOCATION", "global")
     env_vars = (
         f"GOOGLE_GENAI_USE_VERTEXAI=true,"
@@ -220,10 +243,9 @@ async def deploy_single_agent(
         print(f"   Adding GCS_IMAGES_BUCKET to {name}...")
         env_vars += f",GCS_IMAGES_BUCKET={gcs_bucket}"
 
-    # Pass image model override to designer
-    gemini_image_model = os.getenv("GEMINI_IMAGE_MODEL", "")
-    if gemini_image_model and name == "designer":
-        env_vars += f",GEMINI_IMAGE_MODEL={gemini_image_model}"
+    # The Designer needs the image model (required; no hardcoded fallback)
+    if name == "designer":
+        env_vars += f",GEMINI_IMAGE_MODEL={os.environ['GEMINI_IMAGE_MODEL']}"
 
     # Store Notion credentials in Secret Manager for project-manager
     secret_refs: dict[str, str] = {}
@@ -250,11 +272,13 @@ async def deploy_single_agent(
         "--platform=managed",
         f"--region={region}",
         f"--project={project_id}",
-        "--allow-unauthenticated",  # Allow public access to agent cards
+        # IAM auth: only the orchestrator's service account may invoke (run.invoker).
+        "--no-allow-unauthenticated",
+        f"--service-account={sa_email(SA_PREFIX + name, project_id)}",
         f"--set-env-vars={env_vars}",
         "--memory=1Gi",
         "--cpu=1",
-        "--timeout=300",
+        f"--timeout={TIMEOUTS.get(name, DEFAULT_TIMEOUT)}",
         "--max-instances=10",
         "--min-instances=0",
         "--quiet",
@@ -283,6 +307,7 @@ async def deploy_single_agent(
     if url:
         # Update A2A configuration
         await update_agent_a2a_config(name, url, project_id, region)
+        await grant_invoker(name, project_id, region)
 
     # Grant Designer SA write access to the GCS images bucket
     if name == "designer" and url and os.getenv("GCS_IMAGES_BUCKET"):
@@ -370,49 +395,88 @@ async def update_agent_a2a_config(
         print(f"   Warning: Could not update A2A config for {service_name}: {stderr}")
 
 
-async def grant_designer_gcs_access(
-    service_name: str, project_id: str, region: str
-) -> None:
-    """
-    Grant the Designer Cloud Run service account storage.objectCreator on GCS bucket.
-    Called automatically after designer deployment when GCS_IMAGES_BUCKET is set.
-    """
-    bucket = os.getenv("GCS_IMAGES_BUCKET")
-    if not bucket:
-        return
-
-    print(f"   Granting GCS write access to {service_name} service account...")
-
-    # Retrieve the service account email used by the Cloud Run service
-    _, sa_email, _ = await run_command_async([
-        "gcloud", "run", "services", "describe", service_name,
-        "--platform=managed",
-        f"--region={region}",
-        f"--project={project_id}",
-        "--format=value(spec.template.spec.serviceAccountName)",
-    ])
-    sa_email = sa_email.strip()
-
-    # Fall back to compute default SA if no custom SA is configured
-    if not sa_email:
-        _, project_number, _ = await run_command_async([
-            "gcloud", "projects", "describe", project_id,
-            "--format=value(projectNumber)",
-        ])
-        sa_email = f"{project_number.strip()}-compute@developer.gserviceaccount.com"
-
+async def grant_bucket_role(member_sa: str, role: str, project_id: str) -> None:
+    """Grant one service account a role on the images bucket."""
+    bucket = os.environ["GCS_IMAGES_BUCKET"]
     returncode, _, stderr = await run_command_async([
         "gcloud", "storage", "buckets", "add-iam-policy-binding",
         f"gs://{bucket}",
-        f"--member=serviceAccount:{sa_email}",
-        "--role=roles/storage.objectCreator",
+        f"--member=serviceAccount:{member_sa}",
+        f"--role={role}",
         f"--project={project_id}",
     ])
-
     if returncode == 0:
-        print(f"   ✓ GCS access granted to {sa_email}")
+        print(f"   ✓ {role} on the images bucket granted to {member_sa}")
     else:
-        print(f"   Warning: Could not grant GCS access: {stderr.strip()}")
+        print(f"   Warning: Could not grant {role}: {stderr.strip()}")
+
+
+async def grant_designer_gcs_access(
+    service_name: str, project_id: str, region: str
+) -> None:
+    """The Designer's own service account may create objects (write-only) in the bucket."""
+    await grant_bucket_role(sa_email(SA_PREFIX + service_name, project_id),
+                            "roles/storage.objectCreator", project_id)
+
+
+async def grant_invoker(service_name: str, project_id: str, region: str) -> None:
+    """Only the orchestrator's service account may call this service (run.invoker)."""
+    orchestrator = sa_email(ORCHESTRATOR_SA_ID, project_id)
+    returncode, _, stderr = await run_command_async([
+        "gcloud", "run", "services", "add-iam-policy-binding", service_name,
+        f"--member=serviceAccount:{orchestrator}",
+        "--role=roles/run.invoker",
+        "--platform=managed",
+        f"--region={region}",
+        f"--project={project_id}",
+        "--quiet",
+    ])
+    if returncode == 0:
+        print(f"   ✓ run.invoker on {service_name} granted to the orchestrator")
+    else:
+        print(f"   Warning: Could not grant run.invoker on {service_name}: {stderr.strip()}")
+
+
+async def ensure_service_accounts(project_id: str) -> None:
+    """One service account per service, plus the orchestrator's, with project roles.
+
+    The orchestrator's account also gets bucket read (to fetch images and sign
+    links) and token-creator on itself (to sign image URLs with IAM signBlob).
+    """
+    ids = [SA_PREFIX + a["name"] for a in AGENTS] + [ORCHESTRATOR_SA_ID]
+    print("⏳ Service accounts (one per service)...")
+    for sa_id in ids:
+        email = sa_email(sa_id, project_id)
+        code, _, _ = await run_command_async([
+            "gcloud", "iam", "service-accounts", "describe", email, f"--project={project_id}",
+        ])
+        if code != 0 or DRY_RUN:
+            await run_command_async([
+                "gcloud", "iam", "service-accounts", "create", sa_id,
+                f"--display-name=Creative Studio {sa_id[len(SA_PREFIX):]}",
+                f"--project={project_id}", "--quiet",
+            ])
+        for role in PROJECT_ROLES:
+            await run_command_async([
+                "gcloud", "projects", "add-iam-policy-binding", project_id,
+                f"--member=serviceAccount:{email}", f"--role={role}",
+                "--condition=None", "--quiet",
+            ])
+        print(f"   ✓ {sa_id}: {', '.join(PROJECT_ROLES)}")
+
+    orchestrator = sa_email(ORCHESTRATOR_SA_ID, project_id)
+    await grant_bucket_role(orchestrator, "roles/storage.objectViewer", project_id)
+    await run_command_async([
+        "gcloud", "iam", "service-accounts", "add-iam-policy-binding", orchestrator,
+        f"--member=serviceAccount:{orchestrator}",
+        "--role=roles/iam.serviceAccountTokenCreator",
+        f"--project={project_id}", "--quiet",
+    ])
+    print("   ✓ orchestrator: bucket objectViewer, token creator on itself (signed image links)")
+    if "--grant-critic-bucket-read" in sys.argv:
+        await grant_bucket_role(sa_email(SA_PREFIX + "critic", project_id),
+                                "roles/storage.objectViewer", project_id)
+    print()
 
 
 async def deploy_all_agents(project_id: str, region: str) -> dict[str, str]:
@@ -437,6 +501,8 @@ async def deploy_all_agents(project_id: str, region: str) -> dict[str, str]:
         print(f"   Warning: {ar_err.strip()}")
     else:
         print("   ✓ Artifact Registry repository ready\n")
+
+    await ensure_service_accounts(project_id)
 
     agent_urls = {}
     failed = []
@@ -489,6 +555,13 @@ async def main_async():
 
     project_id = config["PROJECT_ID"]
     region = config["REGION"]
+    missing = [v for v in ("GEMINI_MODEL", "GEMINI_IMAGE_MODEL", "GCS_IMAGES_BUCKET") if not os.getenv(v)]
+    if missing:
+        print(f"Error: required variables not set: {', '.join(missing)}")
+        sys.exit(1)
+    if region == "global":
+        print("Error: CLOUD_RUN_REGION must be a real region (e.g. us-central1), not global")
+        sys.exit(1)
 
     print(f"Project: {project_id}")
     print(f"Region: {region}\n")
@@ -512,6 +585,9 @@ async def main_async():
             sys.exit(1)
 
         # Update .env in-place with Cloud Run URLs (replaces localhost values)
+        if DRY_RUN:
+            print("[dry-run] .env not updated")
+            return agent_urls
         env_utils.update_env_file_with_urls(agent_urls)
 
         print("\n✓ All specialist agents are ready!")
