@@ -15,6 +15,13 @@ load_dotenv()
 
 logger = logging.getLogger("ai_creative_studio.designer")
 
+GEMINI_MODEL = os.getenv("GEMINI_MODEL")
+if not GEMINI_MODEL:
+    raise RuntimeError(
+        "GEMINI_MODEL is not set. Copy workshop/starter/.env.example to .env "
+        "and set GEMINI_MODEL, or pass it as an env var when deploying."
+    )
+
 SYSTEM_INSTRUCTION = """You are a Visual Content Director specializing in Instagram aesthetics.
 
 IMPORTANT: The conversation history above contains:
@@ -31,7 +38,8 @@ Each concept must include:
 - Mood / feeling
 - Instagram dimensions: 1080x1080 (square) or 1080x1350 (portrait)
 
-IMPORTANT: After writing each concept, call the `generate_image` tool to produce the actual image.
+IMPORTANT: Write all concepts first, then call `generate_image` once per caption, ALL IN THE SAME
+RESPONSE (one function call per caption, in parallel), so the images are generated together.
 Use the concept name as `concept_name` (e.g. "caption1_concept_a") and the full image generation prompt.
 Pass `aspect_ratio="1:1"` for a square post (1080x1080) or `aspect_ratio="4:5"` for a portrait post (1080x1350).
 Include the returned `gcs_uri` in your response under each concept.
@@ -49,6 +57,12 @@ Concept: [Visual Theme Name]
 - Format: [1080x1080 or 1080x1350]
 
 If `generate_image` returns an error, include the error message and continue with remaining captions.
+
+Design constraints for every image prompt:
+- No real logos, trademarks or brand names other than the campaign's own brand.
+- Avoid visible text (signs, labels, notebooks, screens) and visible hands where possible; if text
+  must appear, keep it to the campaign's own brand name.
+- If the request contains CRITIC FEEDBACK, address every issue it lists.
 """
 
 # =============================================================================
@@ -59,7 +73,7 @@ If `generate_image` returns an error, include the error message and continue wit
 # =============================================================================
 root_agent = Agent(
     name="designer",
-    model=os.getenv("GEMINI_MODEL", "gemini-2.5-flash"),
+    model=GEMINI_MODEL,
     generate_content_config=GENERATE_CONTENT_CONFIG,
     tools=[FunctionTool(func=generate_image)],
     instruction=SYSTEM_INSTRUCTION,
@@ -72,6 +86,10 @@ logger.info("Designer agent created")
 if __name__ == "__main__":
     import uvicorn
     from google.adk.a2a.utils.agent_to_a2a import to_a2a
+
+    # As an A2A service, do not keep image bytes as in-memory artifacts: they would
+    # accumulate in a long-running container and could be sent back over A2A.
+    os.environ["DESIGNER_SAVE_ARTIFACTS"] = "0"
 
     PORT = int(os.getenv("PORT", "8080"))
     HOST = os.getenv("HOST", "0.0.0.0")

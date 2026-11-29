@@ -22,6 +22,13 @@ load_dotenv()
 
 logger = logging.getLogger("ai_creative_studio.critic")
 
+GEMINI_MODEL = os.getenv("GEMINI_MODEL")
+if not GEMINI_MODEL:
+    raise RuntimeError(
+        "GEMINI_MODEL is not set. Copy workshop/starter/.env.example to .env "
+        "and set GEMINI_MODEL, or pass it as an env var when deploying."
+    )
+
 SYSTEM_INSTRUCTION = """You are a Creative Director and Quality Assurance Specialist.
 
 Your role: Review Instagram campaign materials and provide structured, actionable feedback.
@@ -178,7 +185,7 @@ def enforce_verdict(callback_context: CallbackContext, llm_response: LlmResponse
 # =============================================================================
 root_agent = Agent(
     name="critic",
-    model=os.getenv("GEMINI_MODEL", "gemini-2.5-flash"),
+    model=GEMINI_MODEL,
     generate_content_config=GENERATE_CONTENT_CONFIG,
     tools=[FunctionTool(func=review_image)],
     instruction=SYSTEM_INSTRUCTION,

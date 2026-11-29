@@ -119,11 +119,12 @@ async def generate_image(
         # Save as ADK artifact so adk web renders the image inline when testing
         # the Designer directly. Silently skipped when no artifact service is
         # configured (e.g. Cloud Run deployment).
-        try:
-            artifact = types.Part.from_bytes(data=image_bytes, mime_type=mime_type)
-            await tool_context.save_artifact(f"{concept_name}.{ext}", artifact)
-        except ValueError:
-            pass
+        if os.environ.get("DESIGNER_SAVE_ARTIFACTS", "1") != "0":
+            try:
+                artifact = types.Part.from_bytes(data=image_bytes, mime_type=mime_type)
+                await tool_context.save_artifact(f"{concept_name}.{ext}", artifact)
+            except ValueError:
+                pass
 
         return {"status": "success", "gcs_uri": gcs_uri, "concept_name": concept_name, "aspect_ratio": ratio}
 

@@ -165,6 +165,16 @@ def make_notion_arg_repair(database_ids: tuple[str, ...]):
     configured = {_norm_id(d) for d in database_ids if d}
 
     def repair_notion_args(tool: BaseTool, args: dict, tool_context: ToolContext) -> dict | None:
+        # Hard block: once this run has hit the error cap, no Notion call runs at all.
+        # (In M5 the model ignored the "stop using Notion" hint and kept trying.)
+        if tool.name.startswith("API-"):
+            errors = len(_run_values(tool_context, NOTION_ERROR_KEY_PREFIX))
+            if errors >= MAX_NOTION_ERRORS:
+                logger.warning("Blocked %s: Notion disabled for this run after %s errors", tool.name, errors)
+                return {"content": [{"type": "text", "text": (
+                    f"Notion is disabled for the rest of this run after {errors} errors. Do not call any "
+                    "Notion tool again; finish the text plan and report the Notion failure in the "
+                    "Notion Status.")}]}
         if tool.name not in PAGE_WRITE_TOOLS or not isinstance(args, dict):
             return None
         repairs = []
