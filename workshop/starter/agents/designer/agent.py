@@ -97,7 +97,18 @@ if __name__ == "__main__":
     PUBLIC_PORT = int(os.getenv("PUBLIC_PORT", str(PORT)))
     PROTOCOL = os.getenv("PROTOCOL", "http")
 
-    a2a_app = to_a2a(root_agent, host=PUBLIC_HOST, port=PUBLIC_PORT, protocol=PROTOCOL)
+    # Build the agent card from a copy without instructions or tools: the default card
+    # builder copies the whole system instruction into the public card (for the Project
+    # Manager that would include the Notion database IDs) and fails on instructions that
+    # are built per request. The card keeps the name, description and URL.
+    import asyncio
+    from google.adk.a2a.utils.agent_card_builder import AgentCardBuilder
+
+    card_agent = root_agent.model_copy(update={"instruction": "", "global_instruction": "", "tools": []})
+    agent_card = asyncio.run(AgentCardBuilder(
+        agent=card_agent, rpc_url=f"{PROTOCOL}://{PUBLIC_HOST}:{PUBLIC_PORT}/").build())
+    a2a_app = to_a2a(root_agent, host=PUBLIC_HOST, port=PUBLIC_PORT, protocol=PROTOCOL,
+                     agent_card=agent_card)
 
     logger.info(f"Starting Designer on {PROTOCOL}://{HOST}:{PORT}")
     logger.info(f"Agent card: {PROTOCOL}://{HOST}:{PORT}/.well-known/agent.json")
