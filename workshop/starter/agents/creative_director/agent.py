@@ -1,11 +1,18 @@
 import logging
 import os
 
+from dotenv import load_dotenv
+
 from google.adk.agents import Agent
 from google.adk.agents.remote_a2a_agent import RemoteA2aAgent
 from google.adk.plugins.logging_plugin import LoggingPlugin
 from google.adk.tools import FunctionTool
 from google.adk.tools.agent_tool import AgentTool
+from google.adk.apps import App
+from google.adk.apps.app import EventsCompactionConfig
+from google.adk.apps.llm_event_summarizer import LlmEventSummarizer
+from google.adk.models import Gemini
+from a2a.utils.constants import AGENT_CARD_WELL_KNOWN_PATH
 try:
     from .retry import RETRY_CONFIG
     from .display_image_tool import display_image
@@ -17,11 +24,47 @@ except ImportError:
 
 try:
     from .prompt import SYSTEM_INSTRUCTION_TEMPLATE
+    from .campaign_gate import (CRITIC, COPYWRITER, DESIGNER, PM, STRATEGIST, ReaskingAgentTool,
+                                a2a_http_client, critic_needs_reask, gate_after_tool, gate_before_tool,
+                                limit_llm_calls, max_revision_rounds, strategist_needs_reask)
 except ImportError:
     from prompt import SYSTEM_INSTRUCTION_TEMPLATE  # direct execution fallback
+    from campaign_gate import (CRITIC, COPYWRITER, DESIGNER, PM, STRATEGIST, ReaskingAgentTool,
+                               a2a_http_client, critic_needs_reask, gate_after_tool, gate_before_tool,
+                               limit_llm_calls, max_revision_rounds, strategist_needs_reask)
+
+load_dotenv()
 
 logger = logging.getLogger("ai_creative_studio.creative_director")
 logger.setLevel(logging.INFO)
+
+
+GEMINI_MODEL = os.getenv("GEMINI_MODEL")
+if not GEMINI_MODEL:
+    raise RuntimeError(
+        "GEMINI_MODEL is not set. Copy workshop/starter/.env.example to .env "
+        "and set GEMINI_MODEL, or pass it as an env var when deploying."
+    )
+
+# (agent name, URL env var, list entry for the prompt, description, default A2A timeout s, re-ask check)
+SPECIALISTS = [
+    (STRATEGIST, "STRATEGIST_AGENT_URL",
+     "- **brand_strategist**: Researches market trends, competitors, and audience insights",
+     "Brand strategist for market research and competitive insights", 600, strategist_needs_reask),
+    (COPYWRITER, "COPYWRITER_AGENT_URL",
+     "- **copywriter**: Writes three Instagram captions from the research, using the instagram-copywriting Skill",
+     "Copywriter for Instagram captions, hashtags and CTAs", 600, None),
+    # Image generation can take minutes when quota is busy (see project-docs/plan.md).
+    (DESIGNER, "DESIGNER_AGENT_URL",
+     "- **designer**: Creates one visual concept per caption and generates the images (returns gcs_uri values)",
+     "Designer that generates campaign images and returns their gcs_uri values", 1800, None),
+    (CRITIC, "CRITIC_AGENT_URL",
+     "- **critic**: Reviews the captions and every image; returns the POSTS / VISUALS / OVERALL verdict",
+     "Critic that reviews captions and real images and returns a strict verdict", 900, critic_needs_reask),
+    (PM, "PM_AGENT_URL",
+     "- **project_manager**: Turns an APPROVED campaign into a timeline and tasks (optionally in Notion)",
+     "Project manager for timelines, tasks and budget", 600, None),
+]
 
 
 def create_creative_director():
@@ -29,36 +72,30 @@ def create_creative_director():
     Create the Creative Director orchestrator.
     Reads specialist URLs from environment variables at runtime.
     """
-    # Read specialist URLs from environment
-    copywriter_url = os.getenv("COPYWRITER_AGENT_URL")
-    designer_url = os.getenv("DESIGNER_AGENT_URL")
-    strategist_url = os.getenv("STRATEGIST_AGENT_URL")
-    critic_url = os.getenv("CRITIC_AGENT_URL")
-    pm_url = os.getenv("PM_AGENT_URL")
-
     available_agents_list = []
     agent_tools = [
         FunctionTool(func=display_image),
         FunctionTool(func=get_image_links),
     ]
 
-    # TODO 2: For each specialist URL that is set, create a RemoteA2aAgent
-    # and wrap it in an AgentTool, then append to agent_tools.
-    #
-    # Pattern for each specialist:
-    #
-    # if strategist_url:
-    #     available_agents_list.append(
-    #         "- **brand_strategist**: Researches market trends, competitors, and audience insights"
-    #     )
-    #     strategist_agent = RemoteA2aAgent(
-    #         name="brand_strategist",
-    #         description="Brand strategist for market research and competitive insights",
-    #         agent_card=f"{strategist_url}/.well-known/agent.json",
-    #     )
-    #     agent_tools.append(AgentTool(agent=strategist_agent))
-    #
-    # Repeat for: copywriter_url, designer_url, critic_url, pm_url
+    # Each specialist is a remote A2A agent, wrapped as an agent-tool. No specialist
+    # logic lives here; the gate callbacks only decide whether a call may happen.
+    for name, url_env, listing, description, default_timeout, needs_reask in SPECIALISTS:
+        url = os.getenv(url_env)
+        if not url:
+            continue
+        timeout = float(os.getenv(f"A2A_TIMEOUT_{name.upper()}", str(default_timeout)))
+        remote = RemoteA2aAgent(
+            name=name,
+            description=description,
+            agent_card=f"{url.rstrip('/')}{AGENT_CARD_WELL_KNOWN_PATH}",
+            timeout=timeout,
+            httpx_client=a2a_http_client(url, timeout),
+        )
+        tool = (ReaskingAgentTool(agent=remote, needs_reask=needs_reask) if needs_reask
+                else AgentTool(agent=remote))
+        agent_tools.append(tool)
+        available_agents_list.append(listing)
 
     available_agents_text = (
         "\n".join(available_agents_list)
@@ -67,7 +104,8 @@ def create_creative_director():
     )
 
     system_instruction = SYSTEM_INSTRUCTION_TEMPLATE.format(
-        available_agents=available_agents_text
+        available_agents=available_agents_text,
+        max_revision_rounds=max_revision_rounds(),
     )
 
     from google.genai import types
@@ -82,38 +120,28 @@ def create_creative_director():
 
     agent = Agent(
         name="creative_director",
-        model=os.getenv("GEMINI_MODEL", "gemini-2.5-flash"),
+        model=GEMINI_MODEL,
         description="Creative Director orchestrator that coordinates specialist agents",
         instruction=system_instruction,
         tools=agent_tools,
         generate_content_config=generation_config,
+        before_model_callback=limit_llm_calls,
+        before_tool_callback=gate_before_tool,
+        after_tool_callback=gate_after_tool,
     )
 
-    # TODO 3: Wrap the agent in an App with EventsCompactionConfig
-    # This prevents token limit failures in long 5-agent workflows.
-    #
-    # Hint:
-    # from google.adk.apps import App
-    # from google.adk.apps.app import EventsCompactionConfig
-    # from google.adk.apps.llm_event_summarizer import LlmEventSummarizer
-    # from google.adk.models import Gemini
-    #
-    # compaction_config = EventsCompactionConfig(
-    #     summarizer=LlmEventSummarizer(llm=Gemini(model_id="gemini-2.5-flash")),
-    #     compaction_interval=3,
-    #     overlap_size=1,
-    # )
-    # app = App(
-    #     name="creative_director",
-    #     root_agent=agent,
-    #     events_compaction_config=compaction_config,
-    #     plugins=[LoggingPlugin()],
-    # )
-    # return agent, app
-
-    # Placeholder return until App is configured
-    from google.adk.apps import App
-    app = App(name="creative_director", root_agent=agent, plugins=[LoggingPlugin()])
+    # Compaction keeps long five-agent runs (with revisions) under the token limit.
+    compaction_config = EventsCompactionConfig(
+        summarizer=LlmEventSummarizer(llm=Gemini(model=GEMINI_MODEL)),
+        compaction_interval=3,
+        overlap_size=1,
+    )
+    app = App(
+        name="creative_director",
+        root_agent=agent,
+        events_compaction_config=compaction_config,
+        plugins=[LoggingPlugin()],
+    )
     return agent, app
 
 

@@ -1,0 +1,335 @@
+"""The orchestrator's quality gate: order, revision rounds, re-asks and the PM gate.
+
+The Creative Director is an LLM that calls the specialists as A2A agent-tools. These
+callbacks make the parts that must not depend on the model's judgement deterministic:
+
+- Order: Copywriter needs research, Designer needs captions, Critic needs the work.
+- Quality gate: the Critic's verdict is parsed with verdict_contract (fails closed).
+  The Project Manager is called only if the latest verdict approves the CURRENT
+  captions and images; any Copywriter or Designer run after a verdict voids it.
+- Revisions: only after a NEEDS_REVISION verdict, only for the part that needs it,
+  at most MAX_REVISION_ROUNDS rounds; the Critic's feedback is appended verbatim.
+- Image budget: at most 1 + MAX_REVISION_ROUNDS Designer calls per campaign.
+- Re-asks: the Strategist once if its research is ungrounded; the Critic once if its
+  verdict is unparseable or reports [REVIEW_ERROR].
+- A cap on the orchestrator's own model calls per run.
+
+State is stored under one key per call (ADK runs parallel tool calls with separate
+copies of the state) and scoped to the current invocation.
+"""
+
+import asyncio
+import logging
+import os
+import re
+import time
+from typing import Any, Callable, Optional
+
+import httpx
+from google.adk.agents.callback_context import CallbackContext
+from google.adk.models import LlmRequest, LlmResponse
+from google.adk.tools import BaseTool, ToolContext
+from google.adk.tools.agent_tool import AgentTool
+from google.genai import types
+
+try:
+    from . import verdict_contract
+except ImportError:
+    import verdict_contract
+
+logger = logging.getLogger("ai_creative_studio.creative_director.gate")
+
+STRATEGIST, COPYWRITER, DESIGNER, CRITIC, PM = (
+    "brand_strategist", "copywriter", "designer", "critic", "project_manager")
+SPECIALISTS = (STRATEGIST, COPYWRITER, DESIGNER, CRITIC, PM)
+
+OUT_PREFIX = "cd_out:"
+CALL_PREFIX = "cd_call:"
+REASK_PREFIX = "cd_reask:"
+LLM_CALLS_PREFIX = "cd_llm_calls:"
+GATE_MARK = "BLOCKED by the campaign gate"
+UNGROUNDED_MARKS = ("No Google Search results were used", "Research failed (")
+GCS_URI_RE = re.compile(r"gs://[a-z0-9][a-z0-9._-]*/[^\s)\]\"'`,;*]+")
+
+DESIGN_CONSTRAINTS = (
+    "DESIGN CONSTRAINTS: no real logos, trademarks or brand names other than the campaign's own "
+    "brand; avoid visible text and visible hands where possible; call generate_image for all "
+    "captions in a single response."
+)
+
+
+def max_revision_rounds() -> int:
+    return int(os.getenv("MAX_REVISION_ROUNDS", "2"))
+
+
+def max_llm_calls() -> int:
+    return int(os.getenv("MAX_ORCHESTRATOR_LLM_CALLS", "60"))
+
+
+# ---------------------------------------------------------------- state history
+
+
+def _key(prefix: str, ctx, extra: str = "") -> str:
+    return f"{prefix}{ctx.invocation_id}:{time.time_ns():020d}:{getattr(ctx, 'function_call_id', '') or ''}{extra}"
+
+
+def _history(ctx, prefix: str) -> list[dict]:
+    run = f"{prefix}{ctx.invocation_id}:"
+    items = [(k, v) for k, v in ctx.state.to_dict().items() if k.startswith(run) and v]
+    return [v for _, v in sorted(items)]
+
+
+def outputs(ctx, agent: Optional[str] = None) -> list[dict]:
+    return [o for o in _history(ctx, OUT_PREFIX) if agent is None or o["agent"] == agent]
+
+
+def attempts(ctx, agent: Optional[str] = None) -> list[dict]:
+    return [a for a in _history(ctx, CALL_PREFIX) if agent is None or a["agent"] == agent]
+
+
+def versions(ctx) -> tuple[int, int]:
+    """(caption version, image version): how many Copywriter / Designer outputs exist."""
+    return len(outputs(ctx, COPYWRITER)), len(outputs(ctx, DESIGNER))
+
+
+def verdicts(ctx) -> list[dict]:
+    return outputs(ctx, CRITIC)
+
+
+def latest_verdict(ctx) -> Optional[dict]:
+    v = verdicts(ctx)
+    return v[-1] if v else None
+
+
+def rounds_used(ctx) -> int:
+    """Verdicts that were followed by at least one revision (Copywriter or Designer)."""
+    revs = verdicts(ctx)
+    used = 0
+    for i, v in enumerate(revs):
+        end = revs[i + 1]["t"] if i + 1 < len(revs) else float("inf")
+        if any(v["t"] < o["t"] < end for o in outputs(ctx) if o["agent"] in (COPYWRITER, DESIGNER)):
+            used += 1
+    return used
+
+
+def pm_gate(ctx) -> tuple[bool, str]:
+    """Whether the Project Manager may run, and why not."""
+    v = latest_verdict(ctx)
+    if v is None:
+        return False, "no Critic verdict yet; the Critic must review the campaign first"
+    if v["verdict"] is None:
+        return False, "the latest Critic verdict could not be parsed; stop and report it"
+    if (v["copy_v"], v["design_v"]) != versions(ctx):
+        return False, ("the Copywriter or Designer ran after the latest verdict, so that verdict no "
+                       "longer covers the current captions and images; the Critic must review again")
+    if not v["verdict"]["approved"]:
+        return False, "the latest Critic verdict is not APPROVED"
+    return True, ""
+
+
+# ---------------------------------------------------------------- callbacks
+
+
+def _blocked(reason: str) -> dict:
+    logger.warning("Campaign gate blocked a call: %s", reason)
+    return {"gate": "blocked", "result": f"{GATE_MARK}: {reason}"}
+
+
+def _revision_block(verdict: dict, agent: str, round_no: int) -> str:
+    v = verdict["verdict"]
+    if agent == DESIGNER:
+        feedback = f"Issues: {v['visuals_issues']}\nSuggestions: {v['visuals_suggestions']}"
+        score = v["visuals_score"]
+    else:
+        feedback = f"Issues: {v['posts_issues']}\nSuggestions: {v['posts_suggestions']}"
+        score = v["posts_score"]
+    block = (f"\n\nREVISION (round {round_no} of {max_revision_rounds()}). CRITIC FEEDBACK, verbatim "
+             f"(score {score}/10, NEEDS_REVISION):\n{feedback}\nPriority: {v['priority']}")
+    return block + (f"\n{DESIGN_CONSTRAINTS}" if agent == DESIGNER else "")
+
+
+def gate_before_tool(tool: BaseTool, args: dict[str, Any], tool_context: ToolContext) -> Optional[dict]:
+    name = tool.name
+    if name not in SPECIALISTS:
+        return None
+    ctx = tool_context
+    done = {a: len(outputs(ctx, a)) for a in SPECIALISTS}
+    tried = {a: len(attempts(ctx, a)) for a in SPECIALISTS}
+    pending = {a: tried[a] - done[a] for a in SPECIALISTS}
+    v = latest_verdict(ctx)
+
+    if name == STRATEGIST and tried[STRATEGIST] >= 2:
+        return _blocked("the Brand Strategist has already been called twice in this campaign")
+    if name == COPYWRITER and not done[STRATEGIST]:
+        return _blocked("the Copywriter needs the Brand Strategist's research first")
+    if name == DESIGNER and not done[COPYWRITER]:
+        return _blocked("the Designer needs the Copywriter's captions first")
+    if name == CRITIC:
+        if tried[CRITIC] >= 2 + max_revision_rounds():
+            return _blocked("the Critic has been called the maximum number of times for this campaign")
+        if not done[COPYWRITER]:
+            return _blocked("the Critic needs the captions first")
+        if pending[COPYWRITER] or pending[DESIGNER]:
+            return _blocked("wait for the Copywriter / Designer to finish before the Critic reviews")
+        if v is not None and (v["copy_v"], v["design_v"]) == versions(ctx) and v["verdict"] is not None:
+            return _blocked("the current captions and images were already reviewed; act on that verdict")
+    if name == PM:
+        ok, reason = pm_gate(ctx)
+        if not ok:
+            return _blocked(f"the Project Manager only plans an approved campaign: {reason}. Do not "
+                            "call the Project Manager; present the campaign as NOT APPROVED if no "
+                            "revision is allowed")
+        if tried[PM] >= 2:
+            return _blocked("the Project Manager has already been called twice")
+
+    if name in (COPYWRITER, DESIGNER):
+        if name == DESIGNER and tried[DESIGNER] >= 1 + max_revision_rounds():
+            return _blocked(f"image budget reached: at most {1 + max_revision_rounds()} Designer runs "
+                            "per campaign")
+        if v is None:
+            if tried[name] >= 2:
+                return _blocked(f"the {name} has already been called twice before any review")
+        else:
+            if v["verdict"] is None:
+                return _blocked("the latest Critic verdict could not be parsed; do not revise, stop and report")
+            verdict = v["verdict"]
+            if verdict["review_error"]:
+                return _blocked("the Critic's image review failed ([REVIEW_ERROR]); this is not a quality "
+                                "problem, so do not regenerate; report it")
+            if verdict["approved"] and (v["copy_v"], v["design_v"]) == versions(ctx):
+                return _blocked("the Critic approved the current work; proceed to the Project Manager")
+            needs = verdict["posts_status"] if name == COPYWRITER else verdict["visuals_status"]
+            if needs != "NEEDS_REVISION":
+                return _blocked(f"the Critic did not ask for a {name} revision")
+            if any(o["t"] > v["t"] for o in outputs(ctx, name)) or pending[name]:
+                return _blocked(f"the {name} has already revised after the latest verdict; call the Critic")
+            started = any(o["t"] > v["t"] for o in outputs(ctx) if o["agent"] in (COPYWRITER, DESIGNER))
+            used = rounds_used(ctx)
+            if not started and used >= max_revision_rounds():
+                return _blocked(f"revision cap reached ({max_revision_rounds()} rounds) without approval. "
+                                "Stop: present the campaign as NOT APPROVED with the last verdict, and do "
+                                "not call the Project Manager")
+            round_no = used if started else used + 1
+            args["request"] = str(args.get("request", "")) + _revision_block(v, name, round_no)
+        if name == DESIGNER and DESIGN_CONSTRAINTS not in str(args.get("request", "")):
+            args["request"] = str(args.get("request", "")) + f"\n\n{DESIGN_CONSTRAINTS}"
+
+    ctx.state[_key(CALL_PREFIX, ctx)] = {"agent": name, "t": time.time_ns()}
+    return None
+
+
+def _text_of(tool_response) -> str:
+    if isinstance(tool_response, str):
+        return tool_response
+    if isinstance(tool_response, dict):
+        return str(tool_response.get("result", ""))
+    return str(tool_response or "")
+
+
+def gate_after_tool(tool: BaseTool, args: dict[str, Any], tool_context: ToolContext,
+                    tool_response) -> Optional[dict]:
+    if tool.name not in SPECIALISTS:
+        return None
+    if isinstance(tool_response, dict) and tool_response.get("gate") == "blocked":
+        return None
+    ctx = tool_context
+    text = _text_of(tool_response)
+    record = {"agent": tool.name, "t": time.time_ns(), "chars": len(text),
+              "gcs_uris": list(dict.fromkeys(u.rstrip(".") for u in GCS_URI_RE.findall(text)))}
+    if tool.name == CRITIC:
+        copy_v, design_v = versions(ctx)
+        parsed = verdict_contract.parse(text)
+        record |= {"copy_v": copy_v, "design_v": design_v,
+                   "verdict": parsed.as_dict() if parsed else None}
+    ctx.state[_key(OUT_PREFIX, ctx)] = record
+    return None
+
+
+def limit_llm_calls(callback_context: CallbackContext, llm_request: LlmRequest) -> Optional[LlmResponse]:
+    key = f"{LLM_CALLS_PREFIX}{callback_context.invocation_id}"
+    n = int(callback_context.state.get(key) or 0) + 1
+    callback_context.state[key] = n
+    if n > max_llm_calls():
+        logger.warning("Orchestrator model-call limit reached (%s)", max_llm_calls())
+        return LlmResponse(content=types.Content(role="model", parts=[types.Part(
+            text=f"Stopped: the orchestrator reached its limit of {max_llm_calls()} model calls for this "
+                 "campaign. The work so far is above; the campaign is not complete.")]))
+    return None
+
+
+# ---------------------------------------------------------------- re-asking tools
+
+
+def strategist_needs_reask(text: str) -> Optional[str]:
+    if any(m in text for m in UNGROUNDED_MARKS):
+        return ("Your previous answer was not grounded in Google Search results. Search again for each "
+                "research area before answering.")
+    return None
+
+
+def critic_needs_reask(text: str) -> Optional[str]:
+    if verdict_contract.REVIEW_ERROR_TAG in text:
+        return "An image review failed ([REVIEW_ERROR]). Call review_image again for every image."
+    if verdict_contract.parse(text) is None:
+        return ("Your previous verdict did not follow the required POSTS REVIEW / VISUALS REVIEW / "
+                "OVERALL ASSESSMENT format exactly. Return the verdict in exactly that format.")
+    return None
+
+
+class ReaskingAgentTool(AgentTool):
+    """An AgentTool that re-asks its agent once when the answer fails a check."""
+
+    def __init__(self, agent, needs_reask: Callable[[str], Optional[str]], max_reasks: int = 1, **kwargs):
+        super().__init__(agent=agent, **kwargs)
+        self._needs_reask = needs_reask
+        self._max_reasks = max_reasks
+
+    async def run_async(self, *, args: dict[str, Any], tool_context: ToolContext) -> Any:
+        result = await super().run_async(args=args, tool_context=tool_context)
+        for attempt in range(self._max_reasks):
+            reason = self._needs_reask(_text_of(result))
+            if not reason:
+                break
+            logger.warning("Re-asking %s (%s/%s): %s", self.name, attempt + 1, self._max_reasks, reason[:80])
+            tool_context.state[_key(REASK_PREFIX, tool_context)] = {"agent": self.name, "reason": reason[:120]}
+            retry_args = dict(args, request=f"{args.get('request', '')}\n\nNOTE FROM THE CREATIVE DIRECTOR: {reason}")
+            result = await super().run_async(args=retry_args, tool_context=tool_context)
+        if self._needs_reask(_text_of(result)):
+            result = (f"{_text_of(result)}\n\nORCHESTRATOR NOTE: this answer still fails the check after "
+                      f"{self._max_reasks} re-ask(s): {self._needs_reask(_text_of(result))[:120]}")
+        return result
+
+
+# ---------------------------------------------------------------- A2A HTTP clients
+
+
+class GoogleIdTokenAuth(httpx.Auth):
+    """Adds a Google ID token for the service URL (Cloud Run IAM auth)."""
+
+    def __init__(self, audience: str):
+        self._audience = audience
+        self._token: Optional[str] = None
+        self._expires = 0.0
+
+    def _fetch(self) -> str:
+        import google.auth.transport.requests
+        import google.oauth2.id_token
+
+        return google.oauth2.id_token.fetch_id_token(google.auth.transport.requests.Request(), self._audience)
+
+    async def async_auth_flow(self, request: httpx.Request):
+        if not self._token or time.time() > self._expires:
+            self._token = await asyncio.to_thread(self._fetch)
+            self._expires = time.time() + 45 * 60  # ID tokens last 60 minutes
+        request.headers["Authorization"] = "Bear" + "er " + self._token
+        yield request
+
+
+def a2a_http_client(base_url: str, timeout: float) -> Optional[httpx.AsyncClient]:
+    """An httpx client for one specialist; ID-token auth when A2A_AUTH=google_id_token."""
+    mode = os.getenv("A2A_AUTH", "none")
+    if mode == "none":
+        return None
+    if mode != "google_id_token":
+        raise RuntimeError(f"Unknown A2A_AUTH={mode!r}; use 'none' or 'google_id_token'")
+    return httpx.AsyncClient(timeout=httpx.Timeout(timeout), auth=GoogleIdTokenAuth(base_url.rstrip("/")))
