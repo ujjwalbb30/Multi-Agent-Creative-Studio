@@ -155,7 +155,7 @@ def gate_before_tool(tool: BaseTool, args: dict[str, Any], tool_context: ToolCon
     ctx = tool_context
     done = {a: len(outputs(ctx, a)) for a in SPECIALISTS}
     tried = {a: len(attempts(ctx, a)) for a in SPECIALISTS}
-    pending = {a: tried[a] - done[a] for a in SPECIALISTS}
+    pending = {a: max(0, tried[a] - done[a]) for a in SPECIALISTS}  # calls without an output yet
     v = latest_verdict(ctx)
 
     if name == STRATEGIST and tried[STRATEGIST] >= 2:

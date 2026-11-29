@@ -1,0 +1,446 @@
+"""Offline tests for M6: the orchestrator's gate, verdict contract, re-asks, A2A auth.
+
+No model calls, no network, no real tokens or IDs.
+
+Usage (from workshop/starter/):
+  uv run python scripts/test_m6_offline.py
+"""
+
+import asyncio
+import json
+import os
+import pathlib
+import sys
+import time
+
+STARTER_DIR = pathlib.Path(__file__).resolve().parents[1]
+REPO_ROOT = STARTER_DIR.parents[1]
+sys.path.insert(0, str(STARTER_DIR / "agents"))
+
+# Fake configuration only; set before any agent module is imported.
+os.environ["GEMINI_MODEL"] = "test-model"
+os.environ["GEMINI_IMAGE_MODEL"] = "test-image-model"
+os.environ["GCS_IMAGES_BUCKET"] = "test-bucket"
+os.environ["GOOGLE_CLOUD_PROJECT"] = "test-project"
+os.environ["A2A_AUTH"] = "none"
+os.environ["MAX_REVISION_ROUNDS"] = "2"
+os.environ["MAX_ORCHESTRATOR_LLM_CALLS"] = "5"
+for _i, _k in enumerate(("STRATEGIST", "COPYWRITER", "DESIGNER", "CRITIC", "PM")):
+    os.environ[f"{_k}_AGENT_URL"] = f"http://127.0.0.1:{9910 + _i}"
+for _k in ("NOTION_TOKEN", "NOTION_PROJECT_DATABASE_ID", "NOTION_TASKS_DATABASE_ID"):
+    os.environ[_k] = ""
+import dotenv  # noqa: E402
+
+dotenv.load_dotenv = lambda *a, **k: False  # never load the real .env in these tests
+
+import httpx  # noqa: E402
+from google.adk.tools.agent_tool import AgentTool  # noqa: E402
+
+from creative_director import agent as cd  # noqa: E402
+from creative_director import campaign_gate as gate  # noqa: E402
+from creative_director import verdict_contract as contract  # noqa: E402
+from critic import verdict as critic_verdict  # noqa: E402
+
+FAILURES = []
+
+
+def expect(name: str, ok: bool, detail: object = "") -> None:
+    print(f"{'PASS' if ok else 'FAIL'}: {name}" + (f" ({detail})" if detail != "" else ""))
+    if not ok:
+        FAILURES.append(name)
+
+
+def verdict_text(posts=8, posts_status=None, vis="8/10", vis_status=None, all_ok=None, overall=None,
+                 vis_issues="Hands look distorted.", extra=""):
+    posts_status = posts_status or ("APPROVED" if posts >= 7 else "NEEDS_REVISION")
+    if vis_status is None:
+        vis_status = "NOT_REVIEWED" if vis == "N/A" else ("APPROVED" if int(vis.split("/")[0]) >= 7 else "NEEDS_REVISION")
+    if all_ok is None:
+        all_ok = "YES" if posts_status == "APPROVED" and vis_status in ("APPROVED", "NOT_REVIEWED") else "NO"
+    if overall is None:
+        nums = [posts] + ([] if vis == "N/A" else [int(vis.split("/")[0])])
+        overall = f"{min(nums)}/10"
+    return f"""**POSTS REVIEW:**
+- Score: {posts}/10
+- Status: {posts_status}
+- What Works: Strong hooks.
+- Issues: CTA is weak in caption 2.
+- Suggestions: End caption 2 with a question.
+
+**VISUALS REVIEW:**
+- Score: {vis}
+- Status: {vis_status}
+- What Works: Warm light.
+- Issues: {vis_issues}
+- Suggestions: Remove the hands; show the cup on the table.
+
+**OVERALL ASSESSMENT:**
+- All Approved: {all_ok}
+- Priority Revisions: {"None" if all_ok == "YES" else "Fix the visuals."}
+- Overall Score: {overall}
+{extra}"""
+
+
+# ------------------------------------------------------------ verdict contract
+
+
+def test_contract() -> None:
+    good = {
+        "approved": verdict_text(),
+        "visuals need revision": verdict_text(vis="5/10"),
+        "posts need revision": verdict_text(posts=6),
+        "no images": verdict_text(vis="N/A"),
+    }
+    for name, text in good.items():
+        c = contract.parse(text)
+        k = critic_verdict.parse_verdict(text)
+        same = c is not None and (c.posts_score, c.posts_status, c.visuals_status, c.all_approved) == (
+            critic_verdict.parse_score(k.posts["Score"]), k.posts["Status"], k.visuals["Status"],
+            k.overall["All Approved"] == "YES")
+        expect(f"contract and Critic parser agree: {name}", same)
+    expect("approved verdict -> approved", contract.parse(good["approved"]).approved)
+    expect("visuals 5/10 -> not approved", not contract.parse(good["visuals need revision"]).approved)
+
+    broken = {
+        "missing section": verdict_text().replace("**VISUALS REVIEW:**", "VISUALS"),
+        "score not X/10": verdict_text().replace("Score: 8/10", "Score: eight", 1),
+        "missing field": verdict_text().replace("- Suggestions: End caption 2 with a question.\n", ""),
+        "plain prose": "Looks great to me!",
+    }
+    for name, text in broken.items():
+        try:
+            critic_verdict.parse_verdict(text)
+            critic_fails = False
+        except critic_verdict.VerdictParseError:
+            critic_fails = True
+        expect(f"both parsers reject: {name}", critic_fails and contract.parse(text) is None)
+
+    inconsistent = {
+        "status contradicts score": verdict_text(posts=6, posts_status="APPROVED"),
+        "All Approved contradicts statuses": verdict_text(vis="5/10", all_ok="YES"),
+        "N/A score without NOT_REVIEWED": verdict_text(vis="N/A", vis_status="APPROVED"),
+    }
+    for name, text in inconsistent.items():
+        try:
+            critic_verdict.parse_verdict(text)
+            critic_parses = True
+        except critic_verdict.VerdictParseError:
+            critic_parses = False
+        expect(f"fails closed on inconsistency the Critic's guard would correct: {name}",
+               contract.parse(text) is None, f"critic parser parses: {critic_parses}")
+    rev = contract.parse(verdict_text(extra="[REVIEW_ERROR] review failed for c2"))
+    expect("[REVIEW_ERROR] is never approved", rev is not None and rev.review_error and not rev.approved)
+
+    real = sorted((REPO_ROOT / "project-docs" / "evidence" / "m4").glob("critic_*.json"))
+    agree = []
+    for path in real:
+        text = json.loads(path.read_text())["final_text"]
+        c = contract.parse(text)
+        k = critic_verdict.parse_verdict(text)
+        agree.append(c is not None and c.all_approved == (k.overall["All Approved"] == "YES"))
+    expect("contract parses every real M4 Critic verdict and agrees on All Approved",
+           real and all(agree), f"{sum(agree)}/{len(real)}")
+
+
+# ------------------------------------------------------------ gate
+
+
+class FakeState(dict):
+    def to_dict(self):
+        return dict(self)
+
+
+class Ctx:
+    def __init__(self, state, invocation_id="inv-1", call_id="c"):
+        self.state, self.invocation_id, self.function_call_id = state, invocation_id, call_id
+
+
+class Tool:
+    def __init__(self, name):
+        self.name = name
+
+
+class Campaign:
+    """Drives the gate the way the orchestrator's tool calls would."""
+
+    def __init__(self):
+        self.state = FakeState()
+        self.n = 0
+
+    def call(self, name, request="do it", output=None):
+        self.n += 1
+        ctx = Ctx(self.state, call_id=f"call-{self.n}")
+        args = {"request": request}
+        blocked = gate.gate_before_tool(Tool(name), args, ctx)
+        if blocked:
+            return blocked["result"], args
+        time.sleep(0.001)
+        gate.gate_after_tool(Tool(name), args, ctx, output if output is not None else f"{name} output")
+        return None, args
+
+    def to_review(self):
+        self.call("brand_strategist", output="research")
+        self.call("copywriter", output="captions v1")
+        self.call("designer", output="concept gs://test-bucket/campaign-images/a.png")
+
+
+def test_gate() -> None:
+    c = Campaign()
+    expect("Copywriter before research is blocked", c.call("copywriter")[0] and "research" in c.call("copywriter")[0])
+    expect("PM before any verdict is blocked", "no Critic verdict" in (c.call("project_manager")[0] or ""))
+    c.to_review()
+    _, args = Campaign().call("brand_strategist")  # unrelated
+    d = Campaign()
+    d.call("brand_strategist", output="research")
+    d.call("copywriter", output="captions")
+    _, dargs = d.call("designer", request="make images")
+    expect("design constraints appended to every Designer request", gate.DESIGN_CONSTRAINTS in dargs["request"])
+
+    expect("approved verdict -> PM allowed", c.call("critic", output=verdict_text())[0] is None
+           and c.call("project_manager")[0] is None)
+
+    # Visuals need revision -> only the Designer may revise; feedback appended verbatim.
+    c = Campaign()
+    c.to_review()
+    c.call("critic", output=verdict_text(vis="5/10", vis_issues="A real bottle logo is visible."))
+    msg, _ = c.call("copywriter")
+    expect("revision of an approved part is blocked", msg and "did not ask for a copywriter revision" in msg, msg)
+    msg, args = c.call("designer", request="revise the visuals")
+    expect("Designer revision allowed, Critic feedback appended verbatim",
+           msg is None and "CRITIC FEEDBACK, verbatim" in args["request"]
+           and "A real bottle logo is visible." in args["request"] and "round 1 of 2" in args["request"], msg)
+    msg, _ = c.call("project_manager")
+    expect("PM blocked: the verdict no longer covers the current images",
+           msg and "no longer covers the current captions and images" in msg, msg)
+    msg, _ = c.call("designer")
+    expect("second Designer revision before a new review is blocked", msg and "already revised" in msg, msg)
+    c.call("critic", output=verdict_text())
+    expect("new approving verdict for the current work -> PM allowed", c.call("project_manager")[0] is None)
+
+    # Voiding directly: an approved verdict followed by a Copywriter output is void.
+    v = Campaign()
+    v.to_review()
+    v.call("critic", output=verdict_text())
+    v.state[f"{gate.OUT_PREFIX}inv-1:{time.time_ns():020d}:late"] = {"agent": "copywriter", "t": time.time_ns(),
+                                                                     "chars": 1, "gcs_uris": []}
+    ok, reason = gate.pm_gate(Ctx(v.state))
+    expect("approving verdict is void after a later Copywriter run", not ok and "no longer covers" in reason, reason)
+    msg, _ = v.call("critic", output=verdict_text())
+    expect("Critic may review again after the change", msg is None)
+    expect("then PM allowed", v.call("project_manager")[0] is None)
+
+    # Round cap: two NEEDS_REVISION rounds, then stop.
+    r = Campaign()
+    r.to_review()
+    for i in range(2):
+        r.call("critic", output=verdict_text(vis="5/10"))
+        msg, _ = r.call("designer")
+        expect(f"revision round {i + 1} allowed", msg is None, msg)
+    r.call("critic", output=verdict_text(vis="5/10"))
+    msg, _ = r.call("designer")
+    expect("third revision blocked by the round cap (image budget 3 Designer runs)",
+           msg and ("revision cap reached" in msg or "image budget" in msg), msg)
+    expect("PM still blocked after the cap", "not APPROVED" in (r.call("project_manager")[0] or ""))
+    expect("rounds_used counts 2", gate.rounds_used(Ctx(r.state)) == 2, gate.rounds_used(Ctx(r.state)))
+
+    # Both parts need revision: Copywriter then Designer in the same round, then Critic.
+    b = Campaign()
+    b.to_review()
+    b.call("critic", output=verdict_text(posts=5, vis="5/10"))
+    m1, _ = b.call("copywriter")
+    m2, a2 = b.call("designer")
+    expect("both parts revised in the same round", m1 is None and m2 is None and "round 1 of 2" in a2["request"])
+    expect("Critic required before PM", "no longer covers" in (b.call("project_manager")[0] or ""))
+
+    # [REVIEW_ERROR] and unparseable verdicts.
+    e = Campaign()
+    e.to_review()
+    e.call("critic", output=verdict_text(vis="5/10", extra="[REVIEW_ERROR] review failed"))
+    msg, _ = e.call("designer")
+    expect("[REVIEW_ERROR]: no image regeneration", msg and "do not regenerate" in msg, msg)
+    expect("[REVIEW_ERROR]: PM blocked", "not APPROVED" in (e.call("project_manager")[0] or ""))
+    u = Campaign()
+    u.to_review()
+    u.call("critic", output="I like it!")
+    expect("unparseable verdict: revision blocked", "could not be parsed" in (u.call("designer")[0] or ""))
+    expect("unparseable verdict: PM blocked", "could not be parsed" in (u.call("project_manager")[0] or ""))
+
+    # Already-reviewed work is not reviewed again; Critic call cap.
+    a = Campaign()
+    a.to_review()
+    a.call("critic", output=verdict_text(vis="5/10"))
+    expect("same work is not re-reviewed", "already reviewed" in (a.call("critic")[0] or ""))
+
+    # Parallel outputs (separate state copies) are all kept.
+    base = FakeState()
+    copies = [FakeState(base), FakeState(base)]
+    for i, cp in enumerate(copies):
+        gate.gate_after_tool(Tool("designer"), {}, Ctx(cp, call_id=f"p{i}"), f"gs://b/x{i}.png")
+    for cp in copies:
+        base.update(cp)
+    expect("parallel tool outputs are both kept", len(gate.outputs(Ctx(base), "designer")) == 2)
+
+    # Model-call cap.
+    st = FakeState()
+    cb = type("CB", (), {"state": st, "invocation_id": "inv-9"})()
+    results = [gate.limit_llm_calls(cb, None) for _ in range(6)]
+    expect("orchestrator model-call cap stops the 6th call (limit 5)",
+           all(r is None for r in results[:5]) and results[5] is not None
+           and "limit of 5 model calls" in results[5].content.parts[0].text)
+
+
+# ------------------------------------------------------------ re-asking tools
+
+
+async def test_reask() -> None:
+    calls = []
+    script = {}
+
+    async def fake_run(self, *, args, tool_context):
+        calls.append(args["request"])
+        return script[self.name].pop(0)
+
+    real = AgentTool.run_async
+    AgentTool.run_async = fake_run
+    try:
+        agent = type("A", (), {"name": "brand_strategist", "description": "d"})()
+        tool = gate.ReaskingAgentTool.__new__(gate.ReaskingAgentTool)
+        tool.name, tool.agent = "brand_strategist", agent
+        tool._needs_reask, tool._max_reasks = gate.strategist_needs_reask, 1
+        script["brand_strategist"] = ["...\n⚠ No Google Search results were used for this response", "grounded research"]
+        state = FakeState()
+        out = await tool.run_async(args={"request": "research X"}, tool_context=Ctx(state, call_id="r1"))
+        expect("ungrounded research -> re-asked once, grounded answer kept",
+               out == "grounded research" and len(calls) == 2 and "NOTE FROM THE CREATIVE DIRECTOR" in calls[1])
+        expect("re-ask recorded in state", any(k.startswith(gate.REASK_PREFIX) for k in state))
+
+        calls.clear()
+        tool.name = "critic"
+        tool._needs_reask = gate.critic_needs_reask
+        script["critic"] = ["nice work", "still prose"]
+        out = await tool.run_async(args={"request": "review"}, tool_context=Ctx(FakeState(), call_id="r2"))
+        expect("unparseable verdict twice -> 2 calls, orchestrator note, parses as None",
+               len(calls) == 2 and "ORCHESTRATOR NOTE" in out and contract.parse(out) is None)
+        calls.clear()
+        script["critic"] = [verdict_text()]
+        out = await tool.run_async(args={"request": "review"}, tool_context=Ctx(FakeState(), call_id="r3"))
+        expect("valid verdict -> no re-ask", len(calls) == 1 and contract.parse(out) is not None)
+    finally:
+        AgentTool.run_async = real
+
+
+# ------------------------------------------------------------ A2A auth and wiring
+
+
+async def test_auth_and_wiring() -> None:
+    fetches = []
+    auth = gate.GoogleIdTokenAuth("https://designer.example.run.app")
+    auth._fetch = lambda: fetches.append(1) or "fake-id-token"
+    headers = []
+    for _ in range(2):
+        req = httpx.Request("POST", "https://designer.example.run.app/")
+        flow = auth.async_auth_flow(req)
+        sent = await flow.__anext__()
+        headers.append(sent.headers.get("Authorization"))
+    expect("ID token sent as a bearer header and cached",
+           headers == ["Bear" + "er fake-id-token"] * 2 and len(fetches) == 1)
+    expect("A2A_AUTH=none -> no custom client", gate.a2a_http_client("http://x", 10) is None)
+    os.environ["A2A_AUTH"] = "public"
+    try:
+        gate.a2a_http_client("http://x", 10)
+        expect("unknown A2A_AUTH rejected", False)
+    except RuntimeError:
+        expect("unknown A2A_AUTH rejected", True)
+    finally:
+        os.environ["A2A_AUTH"] = "none"
+
+    tools = {getattr(t, "name", ""): t for t in cd.root_agent.tools}
+    expect("all five specialists wired as agent-tools",
+           all(n in tools for n in gate.SPECIALISTS), sorted(tools))
+    expect("Strategist and Critic re-ask; others plain AgentTool",
+           isinstance(tools["brand_strategist"], gate.ReaskingAgentTool)
+           and isinstance(tools["critic"], gate.ReaskingAgentTool)
+           and type(tools["designer"]) is AgentTool)
+    expect("agent cards at the current well-known path",
+           all(tools[n].agent._agent_card_source.endswith("/.well-known/agent-card.json") for n in gate.SPECIALISTS))
+    expect("A2A timeouts: Designer 1800 s, Critic 900 s, others 600 s",
+           tools["designer"].agent._timeout == 1800 and tools["critic"].agent._timeout == 900
+           and tools["copywriter"].agent._timeout == 600)
+    expect("gate callbacks attached", cd.root_agent.before_tool_callback is gate.gate_before_tool
+           and cd.root_agent.after_tool_callback is gate.gate_after_tool
+           and cd.root_agent.before_model_callback is gate.limit_llm_calls)
+    expect("prompt: rounds from env, no 'proceed regardless'",
+           "At most 2 revision rounds" in cd.root_agent.instruction
+           and "regardless of score" not in cd.root_agent.instruction)
+
+
+# ------------------------------------------------------------ specialists
+
+
+async def test_specialists() -> None:
+    from project_manager import agent as pm
+
+    repair = pm.make_notion_arg_repair(("11111111-2222-3333-4444-555555555555",))
+    tool = Tool("API-retrieve-a-database")
+    state = FakeState({f"{pm.NOTION_ERROR_KEY_PREFIX}inv-1:e{i}": 400 for i in range(2)})
+    expect("Notion calls still allowed below the cap", repair(tool, {}, Ctx(state, call_id="x")) is None)
+    state[f"{pm.NOTION_ERROR_KEY_PREFIX}inv-1:e3"] = 400
+    out = repair(tool, {}, Ctx(state, call_id="y"))
+    expect("every Notion call hard-blocked once the cap is reached",
+           out and "Notion is disabled" in out["content"][0]["text"])
+
+    from designer import image_gen_tool as tool_mod
+    saved = []
+
+    class FakeModels:
+        async def generate_content(self, **kw):
+            from google.genai import types
+            return types.GenerateContentResponse(candidates=[types.Candidate(content=types.Content(
+                role="model", parts=[types.Part(inline_data=types.Blob(data=b"\x89PNG" + b"0" * 30, mime_type="image/png"))]))])
+
+    class FakeClient:
+        def __init__(self, **kw):
+            self.aio = type("Aio", (), {"models": FakeModels()})()
+
+    class FakeStorage:
+        def __init__(self, project=None):
+            pass
+
+        def bucket(self, name):
+            return type("B", (), {"blob": lambda s, n: type("Bl", (), {"upload_from_file": lambda s, f, content_type: None})()})()
+
+    class SaveCtx:
+        async def save_artifact(self, filename, artifact):
+            saved.append(filename)
+
+    real = (tool_mod.genai.Client, tool_mod.storage.Client)
+    tool_mod.genai.Client, tool_mod.storage.Client = FakeClient, FakeStorage
+    try:
+        os.environ["DESIGNER_SAVE_ARTIFACTS"] = "0"
+        r = await tool_mod.generate_image("c1", "p", "1:1", SaveCtx())
+        expect("A2A mode: image generated but no in-memory artifact", r["status"] == "success" and not saved)
+        os.environ["DESIGNER_SAVE_ARTIFACTS"] = "1"
+        await tool_mod.generate_image("c1", "p", "1:1", SaveCtx())
+        expect("dev UI mode: artifact saved", saved == ["c1.png"])
+    finally:
+        tool_mod.genai.Client, tool_mod.storage.Client = real
+        os.environ.pop("DESIGNER_SAVE_ARTIFACTS", None)
+
+
+async def main() -> int:
+    print("== verdict contract")
+    test_contract()
+    print("== campaign gate")
+    test_gate()
+    print("== re-asking tools")
+    await test_reask()
+    print("== A2A auth and wiring")
+    await test_auth_and_wiring()
+    print("== specialists")
+    await test_specialists()
+    print(f"\n{'ALL PASSED' if not FAILURES else f'{len(FAILURES)} FAILED: {FAILURES}'}")
+    return 1 if FAILURES else 0
+
+
+if __name__ == "__main__":
+    sys.exit(asyncio.run(main()))
