@@ -1,0 +1,349 @@
+"""Milestone 6 verification: full campaigns through the Creative Director over A2A.
+
+Cases:
+  local_a2a            the five specialists run locally as real A2A servers (uvicorn), the
+                       orchestrator runs locally against them; no auth; Notion off
+  deployed_strong      (step 2, after deployment) run_campaign-style run on Agent Engine
+  deployed_borderline  (step 2) a brief that should need at least one revision round
+
+Budgets (across M6): 5 campaign runs; 24 images, and the script stops and reports once 18
+M6 images have been used. Images are counted from the bucket listing (objects created
+under campaign-images/ during each run). Runs rejected with HTTP 403 are not counted.
+
+Every captured output (orchestrator and each server) is checked for the Notion token, a
+bearer header and the Notion database IDs, and the evidence is written with the bucket,
+project ID and number masked. Values from .env are only ever used in-process.
+
+Usage (from workshop/starter/):
+  uv run python scripts/verify_m6.py --only local_a2a
+"""
+
+import argparse
+import asyncio
+import datetime
+import json
+import os
+import pathlib
+import re
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+
+STARTER_DIR = pathlib.Path(__file__).resolve().parents[1]
+REPO_ROOT = STARTER_DIR.parents[1]
+DEFAULT_OUT = REPO_ROOT / "project-docs" / "evidence" / "m6"
+sys.path.insert(0, str(STARTER_DIR / "agents"))
+sys.path.insert(0, str(STARTER_DIR / "scripts"))
+
+from dotenv import load_dotenv  # noqa: E402
+
+load_dotenv(STARTER_DIR / ".env")
+
+import mask_output  # noqa: E402
+
+CAMPAIGN_BUDGET = 5
+IMAGE_BUDGET = 24
+IMAGE_STOP_AT = 18
+SPECIALIST_DIRS = {  # agent name -> (folder, env var)
+    "brand_strategist": ("brand_strategist", "STRATEGIST_AGENT_URL"),
+    "copywriter": ("copywriter", "COPYWRITER_AGENT_URL"),
+    "designer": ("designer", "DESIGNER_AGENT_URL"),
+    "critic": ("critic", "CRITIC_AGENT_URL"),
+    "project_manager": ("project_manager", "PM_AGENT_URL"),
+}
+ORDER = ["brand_strategist", "copywriter", "designer", "critic"]
+BRIEFS = {
+    "local_a2a": ("Create a complete Instagram campaign for Ember & Oak, a small-batch coffee roastery in "
+                  "Austin, Texas, targeting local remote workers. Brand voice: warm, crafted, community-minded."),
+}
+CASES = {"local_a2a": "Five local A2A specialist servers + local orchestrator (no auth, Notion off)"}
+PAIRS = mask_output.load_values()
+
+
+def mask(text: str) -> str:
+    return mask_output.mask(text, PAIRS)
+
+
+def leak_findings(text: str) -> list[str]:
+    """Names (never values) of secrets found in captured output."""
+    found = []
+    for name in ("NOTION_TOKEN", "NOTION_PROJECT_DATABASE_ID", "NOTION_TASKS_DATABASE_ID"):
+        v = (os.environ.get(name) or "").strip()
+        if len(v) >= 6 and (v in text or v.replace("-", "") in text):
+            found.append(f"{name} value")
+    if re.search("ntn" + r"_[A-Za-z0-9]{20,}", text):
+        found.append("token-shaped text")
+    if re.search("Bear" + r"er [A-Za-z0-9_.\-]{20,}", text):
+        found.append("bearer header with token")
+    return found
+
+
+def git_commit() -> str:
+    def git(*args):
+        return subprocess.run(["git", *args], cwd=REPO_ROOT, capture_output=True, text=True).stdout.strip()
+    dirty = git("status", "--porcelain", "--", "workshop/starter/agents", "workshop/starter/scripts",
+                "workshop/starter/deploy")
+    return git("rev-parse", "--short", "HEAD") + (" (uncommitted changes)" if dirty else "")
+
+
+def free_port() -> int:
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+def bucket_objects_since(since: datetime.datetime) -> list[str]:
+    from google.cloud import storage
+
+    bucket = storage.Client(project=os.environ.get("GOOGLE_CLOUD_PROJECT")).bucket(os.environ["GCS_IMAGES_BUCKET"])
+    return sorted(f"gs://{bucket.name}/{b.name}" for b in bucket.list_blobs(prefix="campaign-images/")
+                  if b.time_created and b.time_created >= since)
+
+
+# ---------------------------------------------------------------- child: orchestrator run
+
+
+async def orchestrator_child(brief: str, result_path: pathlib.Path) -> None:
+    from google.adk.runners import Runner
+    from google.adk.sessions import InMemorySessionService
+    from google.genai import types
+
+    from creative_director import campaign_gate as gate
+    from creative_director.agent import root_app
+
+    sessions = InMemorySessionService()
+    runner = Runner(app=root_app, session_service=sessions)
+    session = await sessions.create_session(app_name=root_app.name, user_id="verifier")
+    timeline, texts, t0 = [], [], time.monotonic()
+    async for event in runner.run_async(user_id="verifier", session_id=session.id,
+                                        new_message=types.Content(role="user", parts=[types.Part(text=brief)])):
+        now = round(time.monotonic() - t0, 1)
+        for c in event.get_function_calls():
+            timeline.append({"t": now, "event": "call", "tool": c.name})
+        for r in event.get_function_responses():
+            body = json.dumps(r.response, default=str)
+            timeline.append({"t": now, "event": "result", "tool": r.name, "chars": len(body),
+                             "blocked": gate.GATE_MARK in body})
+        if event.is_final_response() and event.content and event.content.parts:
+            texts.extend(p.text for p in event.content.parts if p.text and not p.thought)
+    final = await sessions.get_session(app_name=root_app.name, user_id="verifier", session_id=session.id)
+    ctx = type("Ctx", (), {"state": type("S", (), {"to_dict": lambda s: dict(final.state)})(),
+                           "invocation_id": next((k.split(":")[1] for k in final.state if k.startswith(gate.OUT_PREFIX)), "")})()
+    outs = gate.outputs(ctx)
+    result = {
+        "duration_s": round(time.monotonic() - t0, 1),
+        "final_text": "\n".join(texts).strip(),
+        "timeline": timeline,
+        "outputs": [{k: v for k, v in o.items() if k != "t"} | {"order": i} for i, o in enumerate(outs)],
+        "reasks": [v for k, v in final.state.items() if k.startswith(gate.REASK_PREFIX)],
+        "rounds_used": gate.rounds_used(ctx),
+        "pm_gate_at_end": gate.pm_gate(ctx),
+        "llm_calls": next((v for k, v in final.state.items() if k.startswith(gate.LLM_CALLS_PREFIX)), None),
+    }
+    result_path.write_text(mask(json.dumps(result, indent=2, default=str)))
+    print("CHILD_DONE")
+
+
+# ---------------------------------------------------------------- local A2A servers
+
+
+def start_servers(tmp: pathlib.Path) -> tuple[dict, list]:
+    urls, procs = {}, []
+    for name, (folder, env_var) in SPECIALIST_DIRS.items():
+        port = free_port()
+        env = dict(os.environ, PORT=str(port), HOST="127.0.0.1", PUBLIC_HOST="127.0.0.1",
+                   PUBLIC_PORT=str(port), PROTOCOL="http")
+        if name == "project_manager":
+            for k in ("NOTION_TOKEN", "NOTION_PROJECT_DATABASE_ID", "NOTION_TASKS_DATABASE_ID"):
+                env[k] = ""  # Notion off for local_a2a; blank wins over .env
+        log = open(tmp / f"{name}.log", "w")
+        procs.append((name, subprocess.Popen([sys.executable, "-W", "ignore", f"agents/{folder}/agent.py"],
+                                             cwd=STARTER_DIR, env=env, stdout=log, stderr=subprocess.STDOUT), log))
+        urls[env_var] = f"http://127.0.0.1:{port}"
+    return urls, procs
+
+
+def wait_for_cards(urls: dict, timeout: float = 120) -> dict:
+    import httpx
+
+    cards, deadline = {}, time.monotonic() + timeout
+    while len(cards) < len(urls) and time.monotonic() < deadline:
+        for env_var, url in urls.items():
+            if env_var in cards:
+                continue
+            try:
+                r = httpx.get(f"{url}/.well-known/agent-card.json", timeout=5)
+                if r.status_code == 200:
+                    c = r.json()
+                    cards[env_var] = {"name": c.get("name"), "description": (c.get("description") or "")[:160],
+                                      "skills": [s.get("name") for s in c.get("skills", [])][:8],
+                                      "protocol_version": c.get("protocolVersion"),
+                                      "description_chars": len(c.get("description") or ""),
+                                      "url_matches": (c.get("url") or "").rstrip("/") == url}
+            except Exception:
+                pass
+        time.sleep(1)
+    return cards
+
+
+# ---------------------------------------------------------------- checks
+
+
+def campaign_checks(r: dict, images: list[str], cards: dict, server_requests: dict, leaks: list) -> list[dict]:
+    outs = r.get("outputs", [])
+    agents_in_order = [o["agent"] for o in outs]
+    first = [a for i, a in enumerate(agents_in_order) if a not in agents_in_order[:i]]
+    verdicts = [o for o in outs if o["agent"] == "critic"]
+    pm = [o for o in outs if o["agent"] == "project_manager"]
+    approved_last = bool(verdicts) and bool(verdicts[-1].get("verdict")) and verdicts[-1]["verdict"]["approved"]
+    blocked = [e for e in r.get("timeline", []) if e.get("blocked")]
+    text = r.get("final_text", "")
+    c = lambda name, ok, detail="": {"check": name, "ok": bool(ok), "detail": detail}  # noqa: E731
+    out = [
+        c("all five agent cards served at /.well-known/agent-card.json", len(cards) == 5, f"{len(cards)} cards"),
+        c("captured output has no Notion token, bearer header or Notion IDs", not leaks, f"{leaks}" if leaks else ""),
+        c("pipeline order: Strategist -> Copywriter -> Designer -> Critic", first[:4] == ORDER, f"{first}"),
+        c("every specialist call went over A2A (requests seen by each server)",
+          all(server_requests.get(a, 0) >= agents_in_order.count(a) for a in set(agents_in_order)), f"{server_requests}"),
+        c("every Critic verdict parsed by the contract", verdicts and all(v.get("verdict") for v in verdicts),
+          f"{len(verdicts)} verdicts"),
+        c(f"revision rounds within the cap ({os.getenv('MAX_REVISION_ROUNDS', '2')})",
+          r.get("rounds_used", 0) <= int(os.getenv("MAX_REVISION_ROUNDS", "2")), f"{r.get('rounds_used')} used"),
+        c("PM ran only with an approving verdict for the current work",
+          (not pm) or (approved_last and r.get("pm_gate_at_end", [False])[0]), f"PM outputs: {len(pm)}"),
+        c("ends approved with a timeline, or stops clearly as not approved",
+          (approved_last and pm) or (not pm and "NOT APPROVED" in text.upper()),
+          f"approved={approved_last}, PM={len(pm)}"),
+        c("images generated and present in the bucket", images, f"{len(images)} images"),
+        c("at most 9 images in this campaign", len(images) <= 9, f"{len(images)}"),
+        c("final response presents research, captions, visuals, review and timeline",
+          all(k in text.lower() for k in ("research", "caption", "visual", "review")) and
+          (("timeline" in text.lower()) or not pm), ""),
+        c("gate blocks (informational)", True, f"{len(blocked)} blocked calls"),
+    ]
+    return out
+
+
+def write_evidence(out_dir: pathlib.Path, case: str, data: dict) -> None:
+    (out_dir / f"{case}.json").write_text(mask(json.dumps(data, indent=2, default=str)))
+    verdict_rows = []
+    for o in data.get("outputs", []):
+        if o["agent"] == "critic":
+            v = o.get("verdict")
+            verdict_rows.append(f"| {len(verdict_rows) + 1} | captions v{o['copy_v']}, images v{o['design_v']} | "
+                                + (f"{v['posts_score']} {v['posts_status']} | {v['visuals_score']} {v['visuals_status']} | "
+                                   f"{'YES' if v['all_approved'] else 'NO'}{' [REVIEW_ERROR]' if v['review_error'] else ''} |"
+                                   if v else "unparseable | | |"))
+    lines = [f"# {CASES[case]}", "", f"Run {data['ran_at']}, commit `{data['commit']}`, {data['duration_s']} s, "
+             f"{len(data['images'])} images, {data.get('llm_calls')} orchestrator model calls.", "", "## Checks", ""]
+    lines += [f"- {'PASS' if x['ok'] else 'FAIL'}: {x['check']}" + (f" ({x['detail']})" if x["detail"] else "")
+              for x in data["checks"]]
+    lines += ["", "## Critic verdicts per round", "", "| # | reviewed | POSTS | VISUALS | All Approved |",
+              "|---|---|---|---|---|"] + verdict_rows
+    lines += ["", "## Agent calls (seconds from start)", ""]
+    lines += [f"- {e['t']:>7} s {e['event']:<6} `{e['tool']}`" + (" BLOCKED by gate" if e.get("blocked") else "")
+              for e in data.get("timeline", [])]
+    lines += ["", "## Agent cards", ""] + [f"- `{v['name']}`: {v['description']} (skills: {v['skills']})"
+                                         for v in data.get("cards", {}).values()]
+    lines += ["", f"## Re-asks ({len(data.get('reasks') or [])})", ""] + [f"- {x}" for x in data.get("reasks") or []]
+    lines += ["", "## Images", ""] + [f"- `{u}`" for u in data["images"]]
+    lines += ["", "## Final response", "", data.get("final_text") or "_(empty)_", ""]
+    (out_dir / f"{case}.md").write_text(mask("\n".join(lines)))
+
+
+def run_local_a2a(out_dir: pathlib.Path) -> dict:
+    since = datetime.datetime.now(datetime.timezone.utc)
+    with tempfile.TemporaryDirectory(prefix="verify_m6_") as td:
+        tmp = pathlib.Path(td)
+        urls, procs = start_servers(tmp)
+        try:
+            cards = wait_for_cards(urls)
+            env = dict(os.environ, A2A_AUTH="none", **urls)
+            result_path = tmp / "result.json"
+            proc = subprocess.run([sys.executable, "-W", "ignore", str(pathlib.Path(__file__)), "--child",
+                                   "--brief", BRIEFS["local_a2a"], "--result", str(result_path)],
+                                  cwd=STARTER_DIR, env=env, capture_output=True, text=True, timeout=5400)
+            child_out = proc.stdout + proc.stderr
+            r = json.loads(result_path.read_text()) if result_path.exists() else {}
+        finally:
+            for _, p, log in procs:
+                p.terminate()
+            for _, p, log in procs:
+                try:
+                    p.wait(timeout=20)
+                except subprocess.TimeoutExpired:
+                    p.kill()
+                log.close()
+        server_logs = {name: (tmp / f"{name}.log").read_text(errors="replace") for name in SPECIALIST_DIRS}
+    requests = {n: len(re.findall(r'"POST / HTTP/1\.1" 200', log)) for n, log in server_logs.items()}
+    leaks = leak_findings(child_out + "".join(server_logs.values()))
+    images = [mask(u) for u in bucket_objects_since(since)]
+    tail = mask("\n".join(child_out.strip().splitlines()[-8:])) if proc.returncode else ""
+    return r | {"cards": cards, "server_requests": requests, "leaks": leaks, "images": images,
+                "exit_code": proc.returncode, "error_tail": tail}
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--only", nargs="+", choices=list(CASES))
+    parser.add_argument("--force", action="store_true")
+    parser.add_argument("--child", action="store_true", help=argparse.SUPPRESS)
+    parser.add_argument("--brief", help=argparse.SUPPRESS)
+    parser.add_argument("--result", type=pathlib.Path, help=argparse.SUPPRESS)
+    args = parser.parse_args()
+    if args.child:
+        asyncio.run(orchestrator_child(args.brief, args.result))
+        return 0
+
+    out_dir = DEFAULT_OUT
+    out_dir.mkdir(parents=True, exist_ok=True)
+    log_path = out_dir / "run_log.json"
+    log = json.loads(log_path.read_text()) if log_path.exists() else []
+    for case in CASES:
+        if args.only and case not in args.only:
+            continue
+        if (out_dir / f"{case}.json").exists() and not args.force:
+            print(f"[skip] {case}: cached")
+            continue
+        runs = sum(1 for e in log if e.get("counted", True))
+        images_used = sum(e.get("images", 0) for e in log if e.get("counted", True))
+        if runs >= CAMPAIGN_BUDGET:
+            print(f"[stop] campaign budget reached ({runs}/{CAMPAIGN_BUDGET})")
+            break
+        if images_used >= IMAGE_STOP_AT or images_used + 9 > IMAGE_BUDGET:
+            print(f"[stop] image budget: {images_used}/{IMAGE_BUDGET} used (stop at {IMAGE_STOP_AT}); report first")
+            break
+        entry = {"case": case, "at": datetime.datetime.now().isoformat(timespec="seconds")}
+        log.append(entry)
+        log_path.write_text(json.dumps(log, indent=2))
+        print(f"[run ] {case} ...", flush=True)
+        r = run_local_a2a(out_dir)
+        entry["images"] = len(r["images"])
+        if "403" in r.get("error_tail", "") and "PERMISSION_DENIED" in r.get("error_tail", ""):
+            entry["counted"] = False
+        log_path.write_text(json.dumps(log, indent=2))
+        r |= {"checks": campaign_checks(r, r["images"], r["cards"], r["server_requests"], r["leaks"]),
+              "ran_at": entry["at"], "commit": git_commit(), "duration_s": r.get("duration_s", 0)}
+        write_evidence(out_dir, case, r)
+        failed = [x["check"] for x in r["checks"] if not x["ok"]]
+        print(f"[done] {case}: {len(r['checks']) - len(failed)}/{len(r['checks'])} checks passed, "
+              f"{len(r['images'])} images, {r.get('duration_s')} s" + (f"; FAILED: {failed}" if failed else ""))
+        if r["exit_code"]:
+            print(f"[stop] orchestrator exited {r['exit_code']}; last lines (masked):\n{r['error_tail']}")
+            break
+
+    import check_secrets
+    files = sorted(p for p in out_dir.rglob("*") if p.is_file())
+    hits = check_secrets.scan(files, check_secrets.load_values())
+    used_runs = sum(1 for e in log if e.get("counted", True))
+    used_images = sum(e.get("images", 0) for e in log if e.get("counted", True))
+    print(f"Secret scan of evidence ({len(files)} files): " + ("OK" if not hits else f"FAIL {hits}"))
+    print(f"Campaign runs: {used_runs}/{CAMPAIGN_BUDGET}. M6 images: {used_images}/{IMAGE_BUDGET} "
+          f"(stop at {IMAGE_STOP_AT}). Evidence: {out_dir}")
+    return 1 if hits else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
