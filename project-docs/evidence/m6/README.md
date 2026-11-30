@@ -7,10 +7,11 @@ Generated with `workshop/starter/scripts/verify_m6.py`. Bucket, project ID and p
 | [local_a2a](local_a2a.md): five local A2A servers + local orchestrator, no auth, Notion off | 12/12 | 229 s | 3 | 8 APPROVED / 8 APPROVED | 0 | ran (approved) | `bb4d5f7` |
 | [pre-fix/deployed_strong](pre-fix/deployed_strong.md): first deployed attempt | 7/12 | 16 s | 0 | - | 0 | not reached | `9a84f76` (not counted: 403) |
 | [pre-fix/deployed_strong_ungrounded](pre-fix/deployed_strong_ungrounded.md): after the auth fix | 7/12 | 68 s | 0 | - | 0 | not reached | `fa517ca` (not counted: stopped before the Designer) |
-| [deployed_strong](deployed_strong.md): second re-ask + unverified fix (`dab5a24`) | 11/12 | 284 s | 7 | 8/6, then 10/6 (NEEDS_REVISION) | 2 | not called (not approved) | `dab5a24` |
+| [pre-fix/deployed_strong_not_approved](pre-fix/deployed_strong_not_approved.md): second re-ask + unverified fix | 11/12 | 284 s | 7 | 8/6, then 10/6 (NEEDS_REVISION) | 2 | not called (not approved) | `dab5a24` |
+| [deployed_strong](deployed_strong.md): Designer reply in code, image rules in every prompt, summary sections, serviceUsageConsumer | 12/12 | 374 s | 3 | 9/8 APPROVED | 0 | called; Notion project + 10 tasks | `4e12ba0` + grant |
 | deployed_borderline | not run (step 2) | | | | | | |
 
-Campaign runs used: 2 of 5 counted, 4 of 8 attempts (403 and stopped-before-Designer runs are logged but not counted). M6 images: 10 of 24. M6 images used: 3 of 24 (stop and report at 18). Full history: [run_log.json](run_log.json).
+Campaign runs used: 3 of 5 counted, 5 of 8 attempts (403 and stopped-before-Designer runs are logged but not counted). M6 images: 14 of 30 (budget raised from 24; stop and report at 24). M6 images used: 3 of 24 (stop and report at 18). Full history: [run_log.json](run_log.json).
 
 ## Notes
 
@@ -95,3 +96,18 @@ correctly not called. 284 s in total, 21 streamed events, first after 3.3 s, lon
 - **Signed image URLs** in the orchestrator's final summary (from `get_image_links`, valid for 1
   hour) were in this run's evidence before commit; `mask_output.py` now strips signed query
   strings and `check_secrets.py` flags any `X-Goog-Signature`. None reached git.
+
+**deployed_strong (attempt 5): approved on the first review, PM and Notion ran.**
+Order: Strategist (3.5 -> 91.6 s; re-asked twice, still ungrounded -> research marked unverified,
+campaign continued) -> Copywriter (94 -> 125 s) -> Designer (128 -> 249 s, 3 images, reply ends
+with the code-built GENERATED IMAGES list) -> display_image x3 (all succeeded) -> Critic (255 -> 294 s:
+POSTS 9 APPROVED, VISUALS 8 APPROVED, overall 8) -> get_image_links -> Project Manager (305 -> 363 s,
+Notion project + 10 tasks). 374 s total, 15 events, first after 3.5 s, longest gap 121 s (the Designer).
+All five summary headings came from the model; nothing was assembled in code.
+- Designer service turn 121.0 s; the image model logged 3 successes and 2 rejections with 429 in
+  the window. That the 429s explain the 121 s turn is unverified.
+- display_image 403 (attempt 4): the engine's identity `cs-creative-director` lacked
+  `serviceusage.services.use` on the project (the Storage client names a quota project on Agent
+  Engine); bucket objectViewer does not cover that. Fixed by granting
+  `roles/serviceusage.serviceUsageConsumer` in `deploy_all_specialists.py`.
+- Logs: 0 secret findings; no retry messages logged.

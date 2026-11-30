@@ -1,86 +1,117 @@
 # Deployed: Agent Engine orchestrator + Cloud Run specialists (IAM auth, Notion on), strong brief
 
-Run 2026-11-30T15:03:08, commit `dab5a24`, 284.1 s, 7 images, 11 orchestrator model calls.
+Run 2026-11-30T15:37:54, commit `d448771 (uncommitted changes)`, 374.0 s, 3 images, 8 orchestrator model calls.
 
 ## Checks
 
 - PASS: captured output has no Notion token, bearer header or Notion IDs
-- PASS: pipeline order: Strategist -> Copywriter -> Designer -> Critic (['brand_strategist', 'copywriter', 'designer', 'critic'])
-- PASS: every Critic verdict parsed by the contract (2 verdicts)
-- PASS: revision rounds within the cap (2) (2 used)
-- PASS: PM ran only with an approving verdict for the current work (PM outputs: 0)
-- PASS: ends approved with a timeline, or stops clearly as not approved (approved=False, PM=0)
-- PASS: images generated and present in the bucket (7 images)
-- PASS: at most 9 images in this campaign (7)
-- FAIL: final response presents research, captions, visuals, review and timeline
-- PASS: gate blocks (informational) (1 blocked calls)
+- PASS: pipeline order: Strategist -> Copywriter -> Designer -> Critic (['brand_strategist', 'copywriter', 'designer', 'critic', 'project_manager'])
+- PASS: every Critic verdict parsed by the contract (1 verdicts)
+- PASS: revision rounds within the cap (2) (0 used)
+- PASS: PM ran only with an approving verdict for the current work (PM outputs: 1)
+- PASS: ends approved with a timeline, or stops clearly as not approved (approved=True, PM=1)
+- PASS: images generated and present in the bucket (3 images)
+- PASS: at most 9 images in this campaign (3)
+- PASS: final response has the five sections (## Research, Captions, Visuals, Critic Review, Timeline) (missing: [])
+- PASS: gate blocks (informational) (0 blocked calls)
 - PASS: stream completed without error
-- PASS: duration and streaming vs Agent Engine's request limit (informational) (284.1 s total, 21 events, first event after 3.3 s, longest gap 54.0 s)
+- PASS: duration and streaming vs Agent Engine's request limit (informational) (374.0 s total, 15 events, first event after 3.5 s, longest gap 121.3 s)
 
 ## Critic verdicts per round
 
 | # | reviewed | POSTS | VISUALS | All Approved |
 |---|---|---|---|---|
-| 1 | captions v1, images v1 | 8 APPROVED | 6 NEEDS_REVISION | NO |
-| 2 | captions v1, images v2 | 10 APPROVED | 6 NEEDS_REVISION | NO |
+| 1 | captions v1, images v1 | 9 APPROVED | 8 APPROVED | YES |
 
 ## Agent calls (seconds from start)
 
--     3.3 s call   `brand_strategist`
--    35.4 s result `brand_strategist`
--    37.6 s call   `copywriter`
--    70.8 s result `copywriter`
--    74.1 s call   `designer`
--   118.4 s result `designer`
--   121.1 s call   `display_image`
--   121.1 s call   `display_image`
--   121.1 s call   `display_image`
--   121.7 s result `display_image`
--   121.7 s result `display_image`
--   121.7 s result `display_image`
--   126.8 s call   `critic`
--   162.5 s result `critic`
--   165.3 s call   `designer`
--   186.8 s result `designer`
--   189.9 s call   `critic`
--   209.0 s result `critic`
--   212.7 s call   `designer`
--   266.8 s result `designer`
--   269.0 s call   `designer`
--   269.1 s result `designer` BLOCKED by gate
--   274.9 s call   `get_image_links`
--   275.2 s result `get_image_links`
+-     3.5 s call   `brand_strategist`
+-    91.6 s result `brand_strategist`
+-    94.2 s call   `copywriter`
+-   124.8 s result `copywriter`
+-   127.9 s call   `designer`
+-   249.3 s result `designer`
+-   251.2 s call   `display_image`
+-   251.2 s call   `display_image`
+-   251.2 s call   `display_image`
+-   251.8 s result `display_image`
+-   251.8 s result `display_image`
+-   251.8 s result `display_image`
+-   254.5 s call   `critic`
+-   293.9 s result `critic`
+-   296.2 s call   `get_image_links`
+-   296.5 s result `get_image_links`
+-   304.5 s call   `project_manager`
+-   362.6 s result `project_manager`
 
 ## Agent cards
 
 
-## Re-asks (0)
+## Re-asks (3)
 
+- {'reason': 'Your previous answer was not grounded in Google Search results. Before answering, call the google_search tool for each r', 'agent': 'brand_strategist'}
+- {'final': True, 'agent': 'brand_strategist', 'reason': 'Your previous answer was not grounded in Google Search results. Before answering, call the google_search tool for each r'}
+- {'agent': 'brand_strategist', 'reason': 'Your previous answer was not grounded in Google Search results. Before answering, call the google_search tool for each r'}
 
 ## Images
 
-- `gs://<GCS_IMAGES_BUCKET>/campaign-images/deep_work_corner-b0457c08.png`
-- `gs://<GCS_IMAGES_BUCKET>/campaign-images/deep_work_revised-82901299.png`
-- `gs://<GCS_IMAGES_BUCKET>/campaign-images/the_deep_work_corner_v2-1f6be43b.png`
-- `gs://<GCS_IMAGES_BUCKET>/campaign-images/the_third_space-31993f72.png`
-- `gs://<GCS_IMAGES_BUCKET>/campaign-images/the_third_space_v2-6312a0c0.png`
-- `gs://<GCS_IMAGES_BUCKET>/campaign-images/theater_of_coffee-01fb46ac.png`
-- `gs://<GCS_IMAGES_BUCKET>/campaign-images/third_space_revised-55ea9831.png`
+- `gs://<GCS_IMAGES_BUCKET>/campaign-images/deep_work_audit-73afe544.png`
+- `gs://<GCS_IMAGES_BUCKET>/campaign-images/morning_sanctuary-a704ddcc.png`
+- `gs://<GCS_IMAGES_BUCKET>/campaign-images/neighborhood_third_space-47ff71c8.png`
 
 ## Final response
 
-The campaign for **Ember & Oak** is complete in its draft form. While the strategy and copy are fully approved, the visuals require minor manual retouching to be production-ready.
+✓ Project plan complete. The timeline and task list for Ember & Oak's Instagram campaign are ready.
 
-### 📋 Campaign Summary
-*   **Status:** ⚠️ NOT APPROVED (Visuals require minor retouching)
-*   **Strategy:** Focused on Austin's remote worker community and "Third Space" utility.
-*   **Content:** 3 high-converting Instagram posts with captions and hashtags.
-*   **Visuals:** 3 high-quality concepts (1 fully approved, 2 needing minor fixes).
+Here is the complete campaign package:
 
-### 📸 Final Visual Assets
-You can view and download the generated images here:
-*   **[The Third Space (Revised)](https://storage.googleapis.com/<GCS_IMAGES_BUCKET>/campaign-images/third_space_revised-55ea9831.png?<signed-url-params-redacted>)** - *Note: Minor hand artifact.*
-*   **[The Theater of Coffee (Approved)](https://storage.googleapis.com/<GCS_IMAGES_BUCKET>/campaign-images/theater_of_coffee-01fb46ac.png?<signed-url-params-redacted>)** - *Ready for use.*
-*   **[The Deep Work Corner (Revised)](https://storage.googleapis.com/<GCS_IMAGES_BUCKET>/campaign-images/deep_work_revised-82901299.png?<signed-url-params-redacted>)** - *Note: Minor notebook text noise.*
+## Research
+(Note: Research unverified)
+*   **Target Audience:** Young professionals (25–40) in Austin seeking "productivity-focused sanctuaries" to escape home distractions.
+*   **Competitive Gap:** While competitors like Greater Goods or Radio Coffee focus on education or high-energy social scenes, Ember & Oak can win by offering "crafted silence" and premium work amenities.
+*   **Key Trends:** #SlowMorningAustin, "Deep Work" spaces, and "Work-from-Cafe" audits.
+*   **Strategic Pivot:** Position as the "Premium Focus Hub" of Austin, highlighting fiber speeds, acoustics, and ergonomic comfort.
 
-Would you like me to adjust the captions or try a different creative direction for the visuals?
+## Captions
+
+**Post 1: [The Morning Sanctuary]**
+Your most productive hour shouldn’t feel like a chore. At Ember & Oak, we believe the transition from "morning" to "work" should be a ritual, not a rush. We’ve traded the chaotic clatter of typical coffee shops for a sanctuary of crafted silence. Imagine a space where the aroma of small-batch beans meets an acoustic profile designed for deep, uninterrupted flow. It’s about more than just caffeine; it’s about reclaiming your focus in a room that respects it.
+*   **Hashtags:** #SlowMorningAustin #AustinCoffee #ATXWorkLife #EmberAndOak #CoffeeRoastery #DeepWork #AustinTexas #WorkFromAnywhere
+*   **CTA:** Save this for the next morning you need a total focus reset.
+
+**Post 2: [The Deep Work Audit]**
+3 things your home office is missing (that we have on tap). If you’ve been struggling to hit that afternoon deadline, it might not be your motivation. It’s likely your environment. We ran an audit on what makes a "Third Space" actually work for Austin’s remote community:
+1. **High-Speed Fiber:** Seamless video calls without the lag.
+2. **Intentional Acoustics:** A curated soundscape that blocks distractions, not your thoughts.
+3. **Ergonomic Craft:** Seating designed for long-haul projects, paired with plenty of natural Texas light.
+Everything you need for a premium focus session, with a perfect pour-over within arm’s reach.
+*   **Hashtags:** #AustinRemoteWork #ATXCoffee #WorkFromCafe #SlowMorningAustin #ProductivityHacks #AustinCreatives #ATXLocal #CoffeeCulture
+*   **CTA:** Send this to a friend who needs a change of scenery this week.
+
+**Post 3: [Your Neighborhood Third Space]**
+To the Austin remote workers who crave a community, not just a cubicle. We know the feeling of staring at the same four walls by Wednesday. That’s why we built Ember & Oak to be your living room away from home. We’re more than a roastery; we’re a gathering spot for the thinkers, the builders, and the dreamers who make this city move. Whether you’re here for the fiber-optic speeds or the familiar face behind the bar, you’re part of the craft here. Come for the coffee, stay for the connection.
+*   **Hashtags:** #EmberAndOak #AustinTX #CommunityFirst #SlowMorningAustin #ATXLocal #ThirdSpace #AustinLiving #CoffeeCommunity
+*   **CTA:** Tell us in the comments—what’s your go-to beverage for a deep work session?
+
+## Visuals
+*   [The Morning Sanctuary](https://storage.googleapis.com/<GCS_IMAGES_BUCKET>/campaign-images/morning_sanctuary-a704ddcc.png?<signed-url-params-redacted>)
+*   [The Deep Work Audit](https://storage.googleapis.com/<GCS_IMAGES_BUCKET>/campaign-images/deep_work_audit-73afe544.png?<signed-url-params-redacted>)
+*   [Your Neighborhood Third Space](https://storage.googleapis.com/<GCS_IMAGES_BUCKET>/campaign-images/neighborhood_third_space-47ff71c8.png?<signed-url-params-redacted>)
+
+## Critic Review
+**POSTS REVIEW:** Score: 9/10, Status: APPROVED
+*   **Issues:** None.
+*   **Suggestions:** Ensure "The Deep Work Audit" includes a specific CTA for weekday bookings.
+
+**VISUALS REVIEW:** Score: 8/10, Status: APPROVED
+*   **Issues:** Minor AI artifacts on the laptop keyboard and some anatomical inaccuracies in the customer's hand.
+*   **Suggestions:** Refine the "Neighborhood Third Space" image to fix hand anatomy and clarify the name tag text.
+
+**OVERALL ASSESSMENT:** All Approved: YES, Overall Score: 8/10
+
+## Timeline
+*   **Strategy & Planning:** 2026-11-30 to 2026-12-01
+*   **Content Production:** 2026-12-02 to 2026-12-03
+*   **Review & Scheduling:** 2026-12-04 to 2026-12-05
+*   **Campaign Launch:** 2026-12-07 (Post 1), 2026-12-09 (Post 2), 2026-12-11 (Post 3)
+*   **Engagement & Reporting:** 2026-12-12 to 2026-12-14
