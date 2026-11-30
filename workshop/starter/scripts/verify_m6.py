@@ -57,6 +57,7 @@ SPECIALIST_DIRS = {  # agent name -> (folder, env var)
     "project_manager": ("project_manager", "PM_AGENT_URL"),
 }
 ORDER = ["brand_strategist", "copywriter", "designer", "critic"]
+SUMMARY_HEADINGS = ["## Research", "## Captions", "## Visuals", "## Critic Review", "## Timeline"]
 BRIEFS = {
     "local_a2a": ("Create a complete Instagram campaign for Ember & Oak, a small-batch coffee roastery in "
                   "Austin, Texas, targeting local remote workers. Brand voice: warm, crafted, community-minded."),
@@ -235,9 +236,9 @@ def campaign_checks(r: dict, images: list[str], cards: Optional[dict], server_re
           f"approved={approved_last}, PM={len(pm)}"),
         c("images generated and present in the bucket", images, f"{len(images)} images"),
         c("at most 9 images in this campaign", len(images) <= 9, f"{len(images)}"),
-        c("final response presents research, captions, visuals, review and timeline",
-          all(k in text.lower() for k in ("research", "caption", "visual", "review")) and
-          (("timeline" in text.lower()) or not pm), ""),
+        c("final response has the five sections (## Research, Captions, Visuals, Critic Review, Timeline)",
+          all(h.lower() in text.lower() for h in SUMMARY_HEADINGS),
+          f"missing: {[h for h in SUMMARY_HEADINGS if h.lower() not in text.lower()]}"),
         c("gate blocks (informational)", True, f"{len(blocked)} blocked calls"),
     ]
     return out
@@ -403,10 +404,11 @@ def main() -> int:
         if (out_dir / f"{case}.json").exists() and not args.force:
             print(f"[skip] {case}: cached")
             continue
-        runs = sum(1 for e in log if e.get("counted", True))
+        runs = sum(1 for e in log if e.get("counted", True) and e.get("kind", "campaign") == "campaign")
         images_used = sum(e.get("images", 0) for e in log if e.get("counted", True))
-        if len(log) >= ATTEMPT_CAP:
-            print(f"[stop] attempt cap reached ({len(log)}/{ATTEMPT_CAP})")
+        attempts = sum(1 for e in log if e.get("kind", "campaign") == "campaign")
+        if attempts >= ATTEMPT_CAP:
+            print(f"[stop] attempt cap reached ({attempts}/{ATTEMPT_CAP})")
             break
         if runs >= CAMPAIGN_BUDGET:
             print(f"[stop] campaign budget reached ({runs}/{CAMPAIGN_BUDGET})")
@@ -449,10 +451,11 @@ def main() -> int:
     import check_secrets
     files = sorted(p for p in out_dir.rglob("*") if p.is_file())
     hits = check_secrets.scan(files, check_secrets.load_values())
-    used_runs = sum(1 for e in log if e.get("counted", True))
+    used_runs = sum(1 for e in log if e.get("counted", True) and e.get("kind", "campaign") == "campaign")
     used_images = sum(e.get("images", 0) for e in log if e.get("counted", True))
     print(f"Secret scan of evidence ({len(files)} files): " + ("OK" if not hits else f"FAIL {hits}"))
-    print(f"Campaign runs: {used_runs}/{CAMPAIGN_BUDGET} (attempts {len(log)}/{ATTEMPT_CAP}). "
+    print(f"Campaign runs: {used_runs}/{CAMPAIGN_BUDGET} "
+          f"(attempts {sum(1 for e in log if e.get('kind', 'campaign') == 'campaign')}/{ATTEMPT_CAP}). "
           f"M6 images: {used_images}/{IMAGE_BUDGET} "
           f"(stop at {IMAGE_STOP_AT}). Evidence: {out_dir}")
     return 1 if hits else 0

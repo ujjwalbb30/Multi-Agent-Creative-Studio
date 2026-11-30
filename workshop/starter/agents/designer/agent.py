@@ -1,9 +1,14 @@
 import logging
 import os
 
+from typing import Any, Optional
+
 from dotenv import load_dotenv
 from google.adk.agents import Agent
-from google.adk.tools import FunctionTool
+from google.adk.agents.callback_context import CallbackContext
+from google.adk.models import LlmResponse
+from google.adk.tools import BaseTool, FunctionTool, ToolContext
+from google.genai import types
 try:
     from .retry import GENERATE_CONTENT_CONFIG
     from .image_gen_tool import generate_image
@@ -71,6 +76,61 @@ Design constraints for every image prompt:
 # Same Agent pattern you used in Step 4. The only difference between
 # specialist agents is the name, description, and instruction.
 # =============================================================================
+IMAGE_KEY_PREFIX = "designer_image:"
+LAST_TEXT_PREFIX = "designer_last_text:"
+
+
+def record_image_result(tool: BaseTool, args: dict[str, Any], tool_context: ToolContext,
+                        tool_response: dict) -> Optional[dict]:
+    """Keeps every generate_image result (one state key per call; calls run in parallel)."""
+    if tool.name == "generate_image" and isinstance(tool_response, dict):
+        key = f"{IMAGE_KEY_PREFIX}{tool_context.invocation_id}:{tool_context.function_call_id}"
+        tool_context.state[key] = {
+            "concept": tool_response.get("concept_name") or args.get("concept_name"),
+            "gcs_uri": tool_response.get("gcs_uri"),
+            "status": tool_response.get("status"),
+            "error": (tool_response.get("error") or "")[:200],
+        }
+    return None
+
+
+def remember_final_text(callback_context: CallbackContext, llm_response: LlmResponse) -> Optional[LlmResponse]:
+    """Keeps the model's last text answer so the final message can include it."""
+    content = llm_response.content
+    if llm_response.partial or not content or not content.parts:
+        return None
+    if any(p.function_call for p in content.parts):
+        return None
+    text = "".join(p.text for p in content.parts if p.text and not p.thought)
+    if text.strip():
+        callback_context.state[f"{LAST_TEXT_PREFIX}{callback_context.invocation_id}"] = text
+    return None
+
+
+def build_final_message(callback_context: CallbackContext) -> Optional[types.Content]:
+    """The Designer's final reply, built in code so it always lists every image.
+
+    In M6 one Designer reply reached the orchestrator empty (and one began with garbled
+    text), so the orchestrator lost the images. This appends a GENERATED IMAGES list with
+    one "concept: gs://..." line per generate_image call (errors included) to the model's
+    own text, as the last message of the run.
+    """
+    run = f"{IMAGE_KEY_PREFIX}{callback_context.invocation_id}:"
+    state = callback_context.state.to_dict()
+    images = [v for k, v in sorted(state.items()) if k.startswith(run) and v]
+    if not images:
+        return None
+    lines = []
+    for img in images:
+        if img.get("status") == "success" and img.get("gcs_uri"):
+            lines.append(f"- {img['concept']}: {img['gcs_uri']}")
+        else:
+            lines.append(f"- {img['concept']}: ERROR {img.get('error') or 'image not generated'}")
+    model_text = (state.get(f"{LAST_TEXT_PREFIX}{callback_context.invocation_id}") or "").strip()
+    body = (model_text + "\n\n" if model_text else "") + "GENERATED IMAGES (recorded by the image tool):\n" + "\n".join(lines)
+    return types.Content(role="model", parts=[types.Part(text=body)])
+
+
 root_agent = Agent(
     name="designer",
     model=GEMINI_MODEL,
@@ -78,6 +138,9 @@ root_agent = Agent(
     tools=[FunctionTool(func=generate_image)],
     instruction=SYSTEM_INSTRUCTION,
     description="Creative visual designer for generating social media image concepts",
+    after_tool_callback=record_image_result,
+    after_model_callback=remember_final_text,
+    after_agent_callback=build_final_message,
 )
 
 logger.info("Designer agent created")

@@ -527,9 +527,13 @@ async def deploy_all_agents(project_id: str, region: str) -> dict[str, str]:
 
     agent_urls = {}
     failed = []
+    # --only <name> [<name> ...] redeploys just those services (e.g. --only designer)
+    only = sys.argv[sys.argv.index("--only") + 1:] if "--only" in sys.argv else []
+    only = [a for a in only if not a.startswith("--")]
+    agents = [a for a in AGENTS if not only or a["name"] in only]
 
-    for i, agent in enumerate(AGENTS, 1):
-        print(f"[{i}/{len(AGENTS)}] ", end="", flush=True)
+    for i, agent in enumerate(agents, 1):
+        print(f"[{i}/{len(agents)}] ", end="", flush=True)
         try:
             url = await deploy_single_agent(agent, project_id, region)
             if url:
@@ -541,7 +545,7 @@ async def deploy_all_agents(project_id: str, region: str) -> dict[str, str]:
             failed.append(agent["name"])
 
     print("\n" + "=" * 70)
-    print(f"Deployment complete: {len(agent_urls)}/{len(AGENTS)} agents deployed")
+    print(f"Deployment complete: {len(agent_urls)}/{len(agents)} agents deployed")
     print("=" * 70)
 
     if agent_urls:

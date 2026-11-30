@@ -25,12 +25,12 @@ except ImportError:
 try:
     from .prompt import SYSTEM_INSTRUCTION_TEMPLATE
     from .campaign_gate import (CRITIC, COPYWRITER, DESIGNER, PM, STRATEGIST, ReaskingAgentTool,
-                                AuthenticatedRemoteA2aAgent, RuntimeModelGemini, critic_needs_reask, strategist_final_note, gate_after_tool, gate_before_tool,
+                                AuthenticatedRemoteA2aAgent, RuntimeModelGemini, critic_needs_reask, strategist_final_note, designer_needs_reask, designer_reask_allowed, remember_final_text, ensure_summary_sections, gate_after_tool, gate_before_tool,
                                 limit_llm_calls, max_revision_rounds, strategist_needs_reask)
 except ImportError:
     from prompt import SYSTEM_INSTRUCTION_TEMPLATE  # direct execution fallback
     from campaign_gate import (CRITIC, COPYWRITER, DESIGNER, PM, STRATEGIST, ReaskingAgentTool,
-                               AuthenticatedRemoteA2aAgent, RuntimeModelGemini, critic_needs_reask, strategist_final_note, gate_after_tool, gate_before_tool,
+                               AuthenticatedRemoteA2aAgent, RuntimeModelGemini, critic_needs_reask, strategist_final_note, designer_needs_reask, designer_reask_allowed, remember_final_text, ensure_summary_sections, gate_after_tool, gate_before_tool,
                                limit_llm_calls, max_revision_rounds, strategist_needs_reask)
 
 load_dotenv()
@@ -99,6 +99,10 @@ def create_creative_director():
             # Ungrounded about half the time (see evidence/m6/strategist_grounding.md): re-ask twice.
             tool = ReaskingAgentTool(agent=remote, needs_reask=needs_reask, max_reasks=2,
                                      final_note=strategist_final_note)
+        elif name == DESIGNER:
+            # An empty reply / no gs:// lines -> re-ask once, only if the image budget allows it.
+            tool = ReaskingAgentTool(agent=remote, needs_reask=designer_needs_reask,
+                                     allow_reask=designer_reask_allowed)
         elif needs_reask:
             # Critic: still unparseable / [REVIEW_ERROR] -> a failure; the gate stops the campaign.
             tool = ReaskingAgentTool(agent=remote, needs_reask=needs_reask)
@@ -139,6 +143,8 @@ def create_creative_director():
         tools=agent_tools,
         generate_content_config=generation_config,
         before_model_callback=limit_llm_calls,
+        after_model_callback=remember_final_text,
+        after_agent_callback=ensure_summary_sections,
         before_tool_callback=gate_before_tool,
         after_tool_callback=gate_after_tool,
     )

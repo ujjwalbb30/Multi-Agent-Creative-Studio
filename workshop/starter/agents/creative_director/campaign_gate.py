@@ -50,6 +50,7 @@ CALL_PREFIX = "cd_call:"
 REASK_PREFIX = "cd_reask:"
 LLM_CALLS_PREFIX = "cd_llm_calls:"
 GATE_MARK = "BLOCKED by the campaign gate"
+SUMMARY_TEXT_CHARS = 8000  # kept per output so the final summary can be assembled in code
 UNGROUNDED_MARKS = ("No Google Search results were used", "Research failed (")
 GCS_URI_RE = re.compile(r"gs://[a-z0-9][a-z0-9._-]*/[^\s)\]\"'`,;*]+")
 
@@ -90,8 +91,22 @@ def attempts(ctx, agent: Optional[str] = None) -> list[dict]:
 
 
 def versions(ctx) -> tuple[int, int]:
-    """(caption version, image version): how many Copywriter / Designer outputs exist."""
-    return len(outputs(ctx, COPYWRITER)), len(outputs(ctx, DESIGNER))
+    """(caption version, image version): how many non-empty Copywriter / Designer outputs exist.
+
+    An empty reply is not a new version: a Designer reply with no gs:// images does not
+    replace the images the Critic reviewed.
+    """
+    return (len([o for o in outputs(ctx, COPYWRITER) if o.get("chars")]),
+            len([o for o in outputs(ctx, DESIGNER) if o.get("gcs_uris")]))
+
+
+def designer_reasks(ctx) -> int:
+    return len([r for r in _history(ctx, REASK_PREFIX) if r.get("agent") == DESIGNER and not r.get("final")])
+
+
+def designer_runs_left(ctx) -> int:
+    """Image budget: Designer calls plus Designer re-asks, at most 1 + MAX_REVISION_ROUNDS."""
+    return 1 + max_revision_rounds() - len(attempts(ctx, DESIGNER)) - designer_reasks(ctx)
 
 
 def verdicts(ctx) -> list[dict]:
@@ -185,7 +200,7 @@ def gate_before_tool(tool: BaseTool, args: dict[str, Any], tool_context: ToolCon
             return _blocked("the Project Manager has already been called twice")
 
     if name in (COPYWRITER, DESIGNER):
-        if name == DESIGNER and tried[DESIGNER] >= 1 + max_revision_rounds():
+        if name == DESIGNER and designer_runs_left(ctx) <= 0:
             return _blocked(f"image budget reached: at most {1 + max_revision_rounds()} Designer runs "
                             "per campaign")
         if v is None:
@@ -236,7 +251,8 @@ def gate_after_tool(tool: BaseTool, args: dict[str, Any], tool_context: ToolCont
         return None
     ctx = tool_context
     text = _text_of(tool_response)
-    record = {"agent": tool.name, "t": time.time_ns(), "chars": len(text),
+    record = {"agent": tool.name, "t": time.time_ns(), "chars": len(text.strip()),
+              "text": text[:SUMMARY_TEXT_CHARS],
               "gcs_uris": list(dict.fromkeys(u.rstrip(".") for u in GCS_URI_RE.findall(text)))}
     if tool.name == CRITIC:
         copy_v, design_v = versions(ctx)
@@ -268,6 +284,18 @@ def strategist_needs_reask(text: str) -> Optional[str]:
                 "the google_search tool for each research area (audience, competitors, trends). Your answer "
                 "must be based on those Google Search results, not on memory.")
     return None
+
+
+def designer_needs_reask(text: str) -> Optional[str]:
+    if not GCS_URI_RE.search(text or ""):
+        return ("Your previous reply did not list any generated images. Generate one image per caption "
+                "with generate_image and list every concept with its gs:// URI.")
+    return None
+
+
+def designer_reask_allowed(tool_context: ToolContext) -> bool:
+    """Re-asking the Designer generates images, so it must fit the image budget."""
+    return designer_runs_left(tool_context) > 0
 
 
 def critic_needs_reask(text: str) -> Optional[str]:
@@ -303,17 +331,19 @@ class ReaskingAgentTool(AgentTool):
     """
 
     def __init__(self, agent, needs_reask: Callable[[str], Optional[str]], max_reasks: int = 1,
-                 final_note: Callable[[str], str] = default_final_note, **kwargs):
+                 final_note: Callable[[str], str] = default_final_note,
+                 allow_reask: Callable[[ToolContext], bool] = lambda ctx: True, **kwargs):
         super().__init__(agent=agent, **kwargs)
         self._needs_reask = needs_reask
         self._max_reasks = max_reasks
         self._final_note = final_note
+        self._allow_reask = allow_reask
 
     async def run_async(self, *, args: dict[str, Any], tool_context: ToolContext) -> Any:
         result = await super().run_async(args=args, tool_context=tool_context)
         for attempt in range(self._max_reasks):
             reason = self._needs_reask(_text_of(result))
-            if not reason:
+            if not reason or not self._allow_reask(tool_context):
                 break
             logger.warning("Re-asking %s (%s/%s): %s", self.name, attempt + 1, self._max_reasks, reason[:80])
             tool_context.state[_key(REASK_PREFIX, tool_context)] = {"agent": self.name, "reason": reason[:120]}
@@ -416,3 +446,50 @@ class RuntimeModelGemini(Gemini):
         llm_request.model = os.getenv("GEMINI_MODEL") or llm_request.model
         async for response in super().generate_content_async(llm_request, stream=stream):
             yield response
+
+
+# ---------------------------------------------------------------- final summary
+
+SUMMARY_SECTIONS = [  # (heading the prompt asks for, agent whose latest output fills it)
+    ("## Research", STRATEGIST),
+    ("## Captions", COPYWRITER),
+    ("## Visuals", DESIGNER),
+    ("## Critic Review", CRITIC),
+    ("## Timeline", PM),
+]
+LAST_TEXT_KEY = "cd_last_text:"
+
+
+def remember_final_text(callback_context: CallbackContext, llm_response: LlmResponse) -> Optional[LlmResponse]:
+    """Keeps the orchestrator's last text answer (the final summary) for ensure_summary_sections."""
+    content = llm_response.content
+    if llm_response.partial or not content or not content.parts or any(p.function_call for p in content.parts):
+        return None
+    text = "".join(p.text for p in content.parts if p.text and not p.thought)
+    if text.strip():
+        callback_context.state[f"{LAST_TEXT_KEY}{callback_context.invocation_id}"] = text
+    return None
+
+
+def ensure_summary_sections(callback_context: CallbackContext) -> Optional[types.Content]:
+    """Adds any required summary section the model left out, from the recorded outputs."""
+    if not outputs(callback_context):
+        return None  # not a campaign run (e.g. a simple question)
+    final = callback_context.state.get(f"{LAST_TEXT_KEY}{callback_context.invocation_id}") or ""
+    missing = [(h, a) for h, a in SUMMARY_SECTIONS if h.lower() not in final.lower()]
+    if not missing:
+        return None
+    parts = ["The following sections were assembled from the specialists' outputs:"]
+    for heading, agent in missing:
+        latest = (outputs(callback_context, agent) or [None])[-1]
+        if agent == PM and not latest:
+            ok, reason = pm_gate(callback_context)
+            body = "No timeline: the campaign was not approved, so the Project Manager was not called." if not ok else "Not run."
+        elif agent == DESIGNER and latest:
+            uris = [u for o in outputs(callback_context, DESIGNER) for u in o.get("gcs_uris", [])]
+            body = "\n".join(f"- {u}" for u in uris) or "No images."
+        else:
+            body = (latest or {}).get("text") or "Not run."
+        parts.append(f"{heading}\n{body}")
+    logger.warning("Final summary missing %s; assembled in code", [h for h, _ in missing])
+    return types.Content(role="model", parts=[types.Part(text="\n\n".join(parts))])

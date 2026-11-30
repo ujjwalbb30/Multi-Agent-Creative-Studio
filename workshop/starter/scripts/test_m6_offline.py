@@ -175,7 +175,10 @@ class Campaign:
         if blocked:
             return blocked["result"], args
         time.sleep(0.001)
-        gate.gate_after_tool(Tool(name), args, ctx, output if output is not None else f"{name} output")
+        if output is None:  # a Designer reply lists its images; other agents reply with text
+            output = (f"concept gs://test-bucket/campaign-images/img{self.n}.png" if name == "designer"
+                      else f"{name} output")
+        gate.gate_after_tool(Tool(name), args, ctx, output)
         return None, args
 
     def to_review(self):
@@ -308,6 +311,7 @@ async def test_reask() -> None:
         tool.name, tool.agent = "brand_strategist", agent
         tool._needs_reask, tool._max_reasks = gate.strategist_needs_reask, 1
         tool._final_note = gate.strategist_final_note
+        tool._allow_reask = lambda ctx: True
         script["brand_strategist"] = ["...\n⚠ No Google Search results were used for this response", "grounded research"]
         state = FakeState()
         out = await tool.run_async(args={"request": "research X"}, tool_context=Ctx(state, call_id="r1"))
@@ -384,10 +388,12 @@ async def test_auth_and_wiring() -> None:
            and tools["critic"]._final_note is gate.default_final_note)
     expect("prompt tells the orchestrator RESEARCH UNVERIFIED is not an error",
            '"RESEARCH UNVERIFIED" from the Brand Strategist is not an error' in cd.root_agent.instruction(None))
-    expect("Strategist and Critic re-ask; others plain AgentTool",
+    expect("Strategist, Designer and Critic re-ask (Designer within the image budget); others plain AgentTool",
            isinstance(tools["brand_strategist"], gate.ReaskingAgentTool)
            and isinstance(tools["critic"], gate.ReaskingAgentTool)
-           and type(tools["designer"]) is AgentTool)
+           and isinstance(tools["designer"], gate.ReaskingAgentTool)
+           and tools["designer"]._allow_reask is gate.designer_reask_allowed
+           and type(tools["copywriter"]) is AgentTool and type(tools["project_manager"]) is AgentTool)
     expect("specialists are AuthenticatedRemoteA2aAgent with no client built at import",
            all(isinstance(tools[n].agent, gate.AuthenticatedRemoteA2aAgent) and tools[n].agent._httpx_client is None
                for n in gate.SPECIALISTS))
@@ -402,6 +408,100 @@ async def test_auth_and_wiring() -> None:
     expect("prompt: rounds from env, no 'proceed regardless'",
            "At most 2 revision rounds" in cd.root_agent.instruction(None)
            and "regardless of score" not in cd.root_agent.instruction(None))
+
+
+# ------------------------------------------------------------ Designer reply, image prompts, summary
+
+
+async def test_designer_and_summary() -> None:
+    from designer import agent as designer_agent
+    from designer import image_gen_tool
+
+    # Final message built in code from the recorded generate_image results.
+    st = FakeState()
+    tool = Tool("generate_image")
+    for i, (concept, resp) in enumerate([
+            ("c1", {"status": "success", "gcs_uri": "gs://b/campaign-images/c1.png", "concept_name": "c1"}),
+            ("c2", {"status": "success", "gcs_uri": "gs://b/campaign-images/c2.png", "concept_name": "c2"}),
+            ("c3", {"status": "error", "error": "429 quota", "concept_name": "c3"})]):
+        designer_agent.record_image_result(tool, {"concept_name": concept}, Ctx(st, call_id=f"g{i}"), resp)
+    cb = type("CB", (), {"state": st, "invocation_id": "inv-1"})()
+    msg = designer_agent.build_final_message(cb)
+    text = msg.parts[0].text if msg else ""
+    expect("Designer final message lists every concept: gs:// line, errors included, even with no model text",
+           "- c1: gs://b/campaign-images/c1.png" in text and "- c2: gs://b/campaign-images/c2.png" in text
+           and "- c3: ERROR 429 quota" in text and text.startswith("GENERATED IMAGES"))
+    st[f"{designer_agent.LAST_TEXT_PREFIX}inv-1"] = "Concepts: warm light, oak tables."
+    text2 = designer_agent.build_final_message(cb).parts[0].text
+    expect("model text kept before the recorded list", text2.startswith("Concepts: warm light") and "- c1: gs://" in text2)
+    other = type("CB", (), {"state": FakeState(), "invocation_id": "inv-2"})()
+    expect("no image calls -> no extra message", designer_agent.build_final_message(other) is None)
+    wired = designer_agent.root_agent
+    expect("Designer callbacks attached", wired.after_agent_callback is designer_agent.build_final_message
+           and wired.after_tool_callback is designer_agent.record_image_result)
+
+    # Constraints in every image prompt, phrased positively.
+    prompt = image_gen_tool.build_image_prompt("A cozy coffee shop interior", "4:5")
+    expect("image prompt = concept + format hint + composition rules",
+           prompt.startswith("A cozy coffee shop interior") and "portrait 4:5" in prompt
+           and "keep hands out of the frame" in prompt and "no readable text" in prompt
+           and "unbranded and generic" in prompt and "no logos or brand marks" in prompt)
+
+    # Designer re-ask on an empty reply, within the image budget.
+    calls = []
+    replies = {}
+
+    async def fake_run(self, *, args, tool_context):
+        calls.append(args["request"])
+        return replies[self.name].pop(0)
+
+    real = AgentTool.run_async
+    AgentTool.run_async = fake_run
+    try:
+        dtool = cd.root_agent.tools[[getattr(t, "name", "") for t in cd.root_agent.tools].index("designer")]
+        c = Campaign()
+        c.call("brand_strategist", output="research")
+        c.call("copywriter", output="captions")
+        replies["designer"] = ["", "GENERATED IMAGES:\n- c1: gs://b/campaign-images/c1.png"]
+        ctx = Ctx(c.state, call_id="dz")
+        out = await dtool.run_async(args={"request": "make images"}, tool_context=ctx)
+        expect("empty Designer reply -> re-asked once, images listed", len(calls) == 2 and "gs://b/campaign-images/c1.png" in out)
+        expect("the re-ask counts against the image budget", gate.designer_runs_left(Ctx(c.state)) == 3 - 0 - 1)
+        calls.clear()
+        full = Campaign()
+        for i in range(3):
+            full.state[f"{gate.CALL_PREFIX}inv-1:{i:020d}:d{i}"] = {"agent": "designer", "t": i}
+        replies["designer"] = [""]
+        out = await dtool.run_async(args={"request": "x"}, tool_context=Ctx(full.state, call_id="dz2"))
+        expect("no re-ask when the image budget is used up", len(calls) == 1)
+    finally:
+        AgentTool.run_async = real
+
+    # An empty Designer reply is not a new image version.
+    e = Campaign()
+    e.to_review()
+    e.call("critic", output=verdict_text(vis="5/10"))
+    before = gate.versions(Ctx(e.state))
+    e.call("designer", output="")
+    expect("empty Designer reply does not count as a new image version", gate.versions(Ctx(e.state)) == before)
+
+    # Final summary: missing sections assembled in code.
+    s2 = Campaign()
+    s2.to_review()
+    s2.call("critic", output=verdict_text(vis="5/10"))
+    cb2 = type("CB", (), {"state": s2.state, "invocation_id": "inv-1"})()
+    s2.state[f"{gate.LAST_TEXT_KEY}inv-1"] = "## Research\nx\n## Captions\ny"
+    added = gate.ensure_summary_sections(cb2)
+    atext = added.parts[0].text if added else ""
+    expect("missing summary sections assembled from recorded outputs",
+           "## Visuals" in atext and "gs://test-bucket/campaign-images/a.png" in atext
+           and "## Critic Review" in atext and "POSTS REVIEW" in atext
+           and "## Timeline" in atext and "not approved" in atext.lower() and "## Research" not in atext)
+    s2.state[f"{gate.LAST_TEXT_KEY}inv-1"] = "\n".join(h for h, _ in gate.SUMMARY_SECTIONS)
+    expect("nothing added when all five sections are present", gate.ensure_summary_sections(cb2) is None)
+    expect("orchestrator summary callbacks attached", cd.root_agent.after_agent_callback is gate.ensure_summary_sections
+           and cd.root_agent.after_model_callback is gate.remember_final_text)
+    expect("prompt requires the five headings", all(h in cd.root_agent.instruction(None) for h, _ in gate.SUMMARY_SECTIONS))
 
 
 # ------------------------------------------------------------ deploy-time packaging (regression)
@@ -539,6 +639,8 @@ async def main() -> int:
     await test_reask()
     print("== A2A auth and wiring")
     await test_auth_and_wiring()
+    print("== Designer reply, image prompts, summary")
+    await test_designer_and_summary()
     print("== deploy-time packaging (regression)")
     test_deploy_packaging()
     print("== specialists")

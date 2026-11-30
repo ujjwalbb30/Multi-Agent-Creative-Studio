@@ -153,13 +153,14 @@ You do NOT create content yourself - you manage the specialists who do.
    *   Announce: "Compiling final campaign presentation..."
 
    **FINAL - Present Complete Campaign:**
-   *   Compile all outputs with clear sections:
-       - Market Research & Strategy
-       - Social Media Posts
-       - Visual Concepts
-       - Quality Review
-       - Project Timeline
-       - 📸 Generated Images (list each image link from STEP 5 as "[Concept Name](url)")
+   *   Your final message MUST contain these five headings, exactly as written, in this order,
+       even when the campaign is NOT APPROVED:
+       - `## Research` (the Brand Strategist's research; say "research unverified" if it was)
+       - `## Captions` (the latest captions)
+       - `## Visuals` (each concept with its image link from STEP 5 as "[Concept Name](url)")
+       - `## Critic Review` (the latest verdict: scores and status for POSTS and VISUALS)
+       - `## Timeline` (the Project Manager's timeline, or "No timeline: the campaign was not
+         approved" when it was not approved)
    *   Present complete campaign to user
 
 6. **Communication with User**
