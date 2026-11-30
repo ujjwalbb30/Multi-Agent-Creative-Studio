@@ -6,9 +6,10 @@ Generated with `workshop/starter/scripts/verify_m6.py`. Bucket, project ID and p
 |---|---|---|---|---|---|---|---|
 | [local_a2a](local_a2a.md): five local A2A servers + local orchestrator, no auth, Notion off | 12/12 | 229 s | 3 | 8 APPROVED / 8 APPROVED | 0 | ran (approved) | `bb4d5f7` |
 | [pre-fix/deployed_strong](pre-fix/deployed_strong.md): first deployed attempt | 7/12 | 16 s | 0 | - | 0 | not reached | `9a84f76` (not counted: 403) |
+| [deployed_strong](deployed_strong.md): after the auth fix (`fa517ca`) | 7/12 | 68 s | 0 | - | 0 | not reached | `fa517ca` |
 | deployed_borderline | not run (step 2) | | | | | | |
 
-Campaign runs used: 1 of 5 (the 403 attempt is logged but not counted). M6 images used: 3 of 24 (stop and report at 18). Full history: [run_log.json](run_log.json).
+Campaign runs used: 2 of 5 (the 403 attempt is logged but not counted). M6 images used: 3 of 24 (stop and report at 18). Full history: [run_log.json](run_log.json).
 
 ## Notes
 
@@ -60,3 +61,19 @@ runs were needed (`scripts/check_cloud_logs.py`, read-only).
 Notion token, either database ID, token-shaped text or bearer headers. The project ID appears only
 in log metadata (resource labels). The engine's "429" mentions are not errors (the model metric
 shows only successful calls in that window); they match the orchestrator prompt's own text.
+
+**deployed_strong after the auth fix: auth works; stopped at research.** The Strategist's Cloud
+Run service returned 200 for the agent card and for both A2A calls (24 s and 18 s; the first card
+fetch took 15 s, a cold start). Both Strategist answers had no grounding metadata (its own log:
+"Brand Strategist response has no grounding metadata", twice; no errors, no 429s). The re-ask fired
+as designed, but the wrapper's final "ORCHESTRATOR NOTE: still fails the check" made the
+orchestrator stop and ask the user, which is not what the plan said (continue with the research
+marked unverified). That is an implementation mismatch to fix; it needs an orchestrator update.
+Logs in this window: 0 secret findings across all services and the engine.
+
+**Build-time vs request-time settings (`fa517ca`).** Audit of the orchestrator: `GEMINI_MODEL`
+(agent and compaction summarizer), the five `*_AGENT_URL` values, `A2A_TIMEOUT_<AGENT>` and the
+round cap in the prompt text were read when the agent was built on the deploying machine, so the
+engine ran with the deployer's values. All now resolve at request time; the gate's round cap,
+image cap, model-call cap, `A2A_AUTH` and the image tools already did. The pickle regression test
+loads the agent in a process with different values for all of these and checks the engine's win.

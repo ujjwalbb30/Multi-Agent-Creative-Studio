@@ -10,5 +10,10 @@
     "images": 0,
     "counted": false,
     "note": "403 on every specialist card fetch (no auth client in the deployed agent); no campaign work; fixed in b229e6e"
+  },
+  {
+    "case": "deployed_strong",
+    "at": "2026-11-30T04:33:17",
+    "images": 0
   }
 ]
