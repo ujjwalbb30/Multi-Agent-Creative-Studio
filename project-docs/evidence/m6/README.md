@@ -6,10 +6,11 @@ Generated with `workshop/starter/scripts/verify_m6.py`. Bucket, project ID and p
 |---|---|---|---|---|---|---|---|
 | [local_a2a](local_a2a.md): five local A2A servers + local orchestrator, no auth, Notion off | 12/12 | 229 s | 3 | 8 APPROVED / 8 APPROVED | 0 | ran (approved) | `bb4d5f7` |
 | [pre-fix/deployed_strong](pre-fix/deployed_strong.md): first deployed attempt | 7/12 | 16 s | 0 | - | 0 | not reached | `9a84f76` (not counted: 403) |
-| [deployed_strong](deployed_strong.md): after the auth fix (`fa517ca`) | 7/12 | 68 s | 0 | - | 0 | not reached | `fa517ca` |
+| [pre-fix/deployed_strong_ungrounded](pre-fix/deployed_strong_ungrounded.md): after the auth fix | 7/12 | 68 s | 0 | - | 0 | not reached | `fa517ca` (not counted: stopped before the Designer) |
+| [deployed_strong](deployed_strong.md): second re-ask + unverified fix (`dab5a24`) | 11/12 | 284 s | 7 | 8/6, then 10/6 (NEEDS_REVISION) | 2 | not called (not approved) | `dab5a24` |
 | deployed_borderline | not run (step 2) | | | | | | |
 
-Campaign runs used: 2 of 5 (the 403 attempt is logged but not counted). M6 images used: 3 of 24 (stop and report at 18). Full history: [run_log.json](run_log.json).
+Campaign runs used: 2 of 5 counted, 4 of 8 attempts (403 and stopped-before-Designer runs are logged but not counted). M6 images: 10 of 24. M6 images used: 3 of 24 (stop and report at 18). Full history: [run_log.json](run_log.json).
 
 ## Notes
 
@@ -77,3 +78,20 @@ round cap in the prompt text were read when the agent was built on the deploying
 engine ran with the deployer's values. All now resolve at request time; the gate's round cap,
 image cap, model-call cap, `A2A_AUTH` and the image tools already did. The pickle regression test
 loads the agent in a process with different values for all of these and checks the engine's win.
+
+**deployed_strong (attempt 4): the revision loop fired twice and stopped at the cap, not approved.**
+Order: Strategist (grounded on the first try) -> Copywriter -> Designer (3 images) -> Critic
+(POSTS 8, VISUALS 6: distorted hands, an Apple logo) -> Designer revision 1 (2 images) -> Critic
+(POSTS 10, VISUALS 6: hands, garbled notebook text) -> Designer revision 2 (2 images). The second
+revision's reply reached the orchestrator with no text, so it recorded no images for it; the
+orchestrator tried a fourth Designer call, which the gate blocked (image budget), and then ended
+with the campaign NOT APPROVED and no final review of the last two images. The Project Manager was
+correctly not called. 284 s in total, 21 streamed events, first after 3.3 s, longest gap 54 s.
+- Critic image reads on the bucket worked on Cloud Run (no `[REVIEW_ERROR]`; no errors in the
+  Critic's logs), without a bucket grant for `cs-critic`.
+- Designer turns at the service: 21.3, 24.6 and 53.8 s. The image model logged 7 successful calls
+  and 1 rejected with 429 in the window; that the 429 explains the 53.8 s turn is unverified.
+- Logs: 0 secret findings across the five services and the engine.
+- **Signed image URLs** in the orchestrator's final summary (from `get_image_links`, valid for 1
+  hour) were in this run's evidence before commit; `mask_output.py` now strips signed query
+  strings and `check_secrets.py` flags any `X-Goog-Signature`. None reached git.
