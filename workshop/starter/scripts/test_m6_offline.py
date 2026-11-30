@@ -373,6 +373,12 @@ async def test_auth_and_wiring() -> None:
     tools = {getattr(t, "name", ""): t for t in cd.root_agent.tools}
     expect("all five specialists wired as agent-tools",
            all(n in tools for n in gate.SPECIALISTS), sorted(tools))
+    expect("Strategist re-asked twice, Critic once",
+           tools["brand_strategist"]._max_reasks == 2 and tools["critic"]._max_reasks == 1)
+    msg = gate.strategist_needs_reask("x\n⚠ No Google Search results were used for this response") or ""
+    expect("re-ask message: call google_search before answering, answer based on the search results",
+           "call the google_search tool" in msg and "before answering" in msg.lower()
+           and "must be based on those Google Search results" in msg)
     expect("Strategist continues as unverified; Critic keeps the failure note",
            tools["brand_strategist"]._final_note is gate.strategist_final_note
            and tools["critic"]._final_note is gate.default_final_note)

@@ -96,7 +96,9 @@ def create_creative_director():
         )
         if name == STRATEGIST:
             # Still ungrounded after the re-ask -> continue, research marked unverified.
-            tool = ReaskingAgentTool(agent=remote, needs_reask=needs_reask, final_note=strategist_final_note)
+            # Ungrounded about half the time (see evidence/m6/strategist_grounding.md): re-ask twice.
+            tool = ReaskingAgentTool(agent=remote, needs_reask=needs_reask, max_reasks=2,
+                                     final_note=strategist_final_note)
         elif needs_reask:
             # Critic: still unparseable / [REVIEW_ERROR] -> a failure; the gate stops the campaign.
             tool = ReaskingAgentTool(agent=remote, needs_reask=needs_reask)

@@ -264,8 +264,9 @@ def limit_llm_calls(callback_context: CallbackContext, llm_request: LlmRequest) 
 
 def strategist_needs_reask(text: str) -> Optional[str]:
     if any(m in text for m in UNGROUNDED_MARKS):
-        return ("Your previous answer was not grounded in Google Search results. Search again for each "
-                "research area before answering.")
+        return ("Your previous answer was not grounded in Google Search results. Before answering, call "
+                "the google_search tool for each research area (audience, competitors, trends). Your answer "
+                "must be based on those Google Search results, not on memory.")
     return None
 
 
