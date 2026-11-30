@@ -307,6 +307,7 @@ async def test_reask() -> None:
         tool = gate.ReaskingAgentTool.__new__(gate.ReaskingAgentTool)
         tool.name, tool.agent = "brand_strategist", agent
         tool._needs_reask, tool._max_reasks = gate.strategist_needs_reask, 1
+        tool._final_note = gate.strategist_final_note
         script["brand_strategist"] = ["...\n⚠ No Google Search results were used for this response", "grounded research"]
         state = FakeState()
         out = await tool.run_async(args={"request": "research X"}, tool_context=Ctx(state, call_id="r1"))
@@ -315,8 +316,23 @@ async def test_reask() -> None:
         expect("re-ask recorded in state", any(k.startswith(gate.REASK_PREFIX) for k in state))
 
         calls.clear()
+        warn = "...\n⚠ No Google Search results were used for this response"
+        script["brand_strategist"] = [warn, warn]
+        state = FakeState()
+        out = await tool.run_async(args={"request": "research X"}, tool_context=Ctx(state, call_id="r4"))
+        expect("still ungrounded after the re-ask -> RESEARCH UNVERIFIED note (not an error), warning kept",
+               len(calls) == 2 and gate.RESEARCH_UNVERIFIED_NOTE in out and "ORCHESTRATOR NOTE" not in out
+               and "No Google Search results were used" in out)
+        expect("final unverified outcome recorded in state",
+               any(v.get("final") for k, v in state.items() if k.startswith(gate.REASK_PREFIX)))
+        c = Campaign()
+        c.call("brand_strategist", output=out)
+        expect("gate lets the Copywriter continue after unverified research", c.call("copywriter")[0] is None)
+
+        calls.clear()
         tool.name = "critic"
         tool._needs_reask = gate.critic_needs_reask
+        tool._final_note = gate.default_final_note
         script["critic"] = ["nice work", "still prose"]
         out = await tool.run_async(args={"request": "review"}, tool_context=Ctx(FakeState(), call_id="r2"))
         expect("unparseable verdict twice -> 2 calls, orchestrator note, parses as None",
@@ -357,6 +373,11 @@ async def test_auth_and_wiring() -> None:
     tools = {getattr(t, "name", ""): t for t in cd.root_agent.tools}
     expect("all five specialists wired as agent-tools",
            all(n in tools for n in gate.SPECIALISTS), sorted(tools))
+    expect("Strategist continues as unverified; Critic keeps the failure note",
+           tools["brand_strategist"]._final_note is gate.strategist_final_note
+           and tools["critic"]._final_note is gate.default_final_note)
+    expect("prompt tells the orchestrator RESEARCH UNVERIFIED is not an error",
+           '"RESEARCH UNVERIFIED" from the Brand Strategist is not an error' in cd.root_agent.instruction(None))
     expect("Strategist and Critic re-ask; others plain AgentTool",
            isinstance(tools["brand_strategist"], gate.ReaskingAgentTool)
            and isinstance(tools["critic"], gate.ReaskingAgentTool)

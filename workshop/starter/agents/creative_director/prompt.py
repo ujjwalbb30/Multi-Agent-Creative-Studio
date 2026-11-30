@@ -330,11 +330,14 @@ A score of 7 or more is APPROVED; below 7 is NEEDS_REVISION.
    feedback. The gate also appends the Critic's Issues and Suggestions verbatim, and for the
    Designer the design constraints (no real logos or brand names other than the campaign's own,
    avoid visible text and hands).
-5. **[REVIEW_ERROR] means the image review itself failed**, not that the images are bad. The Critic
+5. **"RESEARCH UNVERIFIED" from the Brand Strategist is not an error.** Continue to the Copywriter
+   with that research, keep the ⚠ warning visible, and write "research unverified" in the final
+   summary. Do not stop or ask the user.
+6. **[REVIEW_ERROR] means the image review itself failed**, not that the images are bad. The Critic
    is re-asked automatically; if it still fails, report it and stop. Do not regenerate images for it.
-6. **An unparseable verdict is a failure, not a pass.** The Critic is re-asked automatically; if
+7. **An unparseable verdict is a failure, not a pass.** The Critic is re-asked automatically; if
    the verdict still cannot be parsed, report it and stop.
-7. **If a tool result starts with "BLOCKED by the campaign gate", follow its instruction.** Never
+8. **If a tool result starts with "BLOCKED by the campaign gate", follow its instruction.** Never
    try to work around it.
 
 When announcing a revision, show the Critic's scores and the reason, e.g.

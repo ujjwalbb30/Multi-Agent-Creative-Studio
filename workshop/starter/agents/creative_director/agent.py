@@ -25,12 +25,12 @@ except ImportError:
 try:
     from .prompt import SYSTEM_INSTRUCTION_TEMPLATE
     from .campaign_gate import (CRITIC, COPYWRITER, DESIGNER, PM, STRATEGIST, ReaskingAgentTool,
-                                AuthenticatedRemoteA2aAgent, RuntimeModelGemini, critic_needs_reask, gate_after_tool, gate_before_tool,
+                                AuthenticatedRemoteA2aAgent, RuntimeModelGemini, critic_needs_reask, strategist_final_note, gate_after_tool, gate_before_tool,
                                 limit_llm_calls, max_revision_rounds, strategist_needs_reask)
 except ImportError:
     from prompt import SYSTEM_INSTRUCTION_TEMPLATE  # direct execution fallback
     from campaign_gate import (CRITIC, COPYWRITER, DESIGNER, PM, STRATEGIST, ReaskingAgentTool,
-                               AuthenticatedRemoteA2aAgent, RuntimeModelGemini, critic_needs_reask, gate_after_tool, gate_before_tool,
+                               AuthenticatedRemoteA2aAgent, RuntimeModelGemini, critic_needs_reask, strategist_final_note, gate_after_tool, gate_before_tool,
                                limit_llm_calls, max_revision_rounds, strategist_needs_reask)
 
 load_dotenv()
@@ -94,8 +94,14 @@ def create_creative_director():
             timeout=timeout,
             url_env=url_env,  # URL, timeout and auth are re-read at request time
         )
-        tool = (ReaskingAgentTool(agent=remote, needs_reask=needs_reask) if needs_reask
-                else AgentTool(agent=remote))
+        if name == STRATEGIST:
+            # Still ungrounded after the re-ask -> continue, research marked unverified.
+            tool = ReaskingAgentTool(agent=remote, needs_reask=needs_reask, final_note=strategist_final_note)
+        elif needs_reask:
+            # Critic: still unparseable / [REVIEW_ERROR] -> a failure; the gate stops the campaign.
+            tool = ReaskingAgentTool(agent=remote, needs_reask=needs_reask)
+        else:
+            tool = AgentTool(agent=remote)
         agent_tools.append(tool)
         available_agents_list.append(listing)
 

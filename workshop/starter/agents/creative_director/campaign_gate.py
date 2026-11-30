@@ -278,13 +278,35 @@ def critic_needs_reask(text: str) -> Optional[str]:
     return None
 
 
-class ReaskingAgentTool(AgentTool):
-    """An AgentTool that re-asks its agent once when the answer fails a check."""
+RESEARCH_UNVERIFIED_NOTE = (
+    "RESEARCH UNVERIFIED (not an error): the Brand Strategist's research is still not grounded in "
+    "Google Search results after a re-ask. Continue the campaign with this research: keep the ⚠ "
+    "warning visible when you show it, do not ask the user, and say \"research unverified\" in the "
+    "final summary.")
 
-    def __init__(self, agent, needs_reask: Callable[[str], Optional[str]], max_reasks: int = 1, **kwargs):
+
+def strategist_final_note(reason: str) -> str:
+    return RESEARCH_UNVERIFIED_NOTE
+
+
+def default_final_note(reason: str) -> str:
+    return f"ORCHESTRATOR NOTE: this answer still fails the check after the re-ask(s): {reason[:120]}"
+
+
+class ReaskingAgentTool(AgentTool):
+    """An AgentTool that re-asks its agent when the answer fails a check.
+
+    If the answer still fails after max_reasks, final_note decides what the orchestrator
+    is told: the Critic's default note is treated as a failure (stop and report); the
+    Strategist's note says to continue with the research marked unverified.
+    """
+
+    def __init__(self, agent, needs_reask: Callable[[str], Optional[str]], max_reasks: int = 1,
+                 final_note: Callable[[str], str] = default_final_note, **kwargs):
         super().__init__(agent=agent, **kwargs)
         self._needs_reask = needs_reask
         self._max_reasks = max_reasks
+        self._final_note = final_note
 
     async def run_async(self, *, args: dict[str, Any], tool_context: ToolContext) -> Any:
         result = await super().run_async(args=args, tool_context=tool_context)
@@ -296,9 +318,11 @@ class ReaskingAgentTool(AgentTool):
             tool_context.state[_key(REASK_PREFIX, tool_context)] = {"agent": self.name, "reason": reason[:120]}
             retry_args = dict(args, request=f"{args.get('request', '')}\n\nNOTE FROM THE CREATIVE DIRECTOR: {reason}")
             result = await super().run_async(args=retry_args, tool_context=tool_context)
-        if self._needs_reask(_text_of(result)):
-            result = (f"{_text_of(result)}\n\nORCHESTRATOR NOTE: this answer still fails the check after "
-                      f"{self._max_reasks} re-ask(s): {self._needs_reask(_text_of(result))[:120]}")
+        reason = self._needs_reask(_text_of(result))
+        if reason:
+            tool_context.state[_key(REASK_PREFIX, tool_context, ":final")] = {
+                "agent": self.name, "final": True, "reason": reason[:120]}
+            result = f"{_text_of(result)}\n\n{self._final_note(reason)}"
         return result
 
 

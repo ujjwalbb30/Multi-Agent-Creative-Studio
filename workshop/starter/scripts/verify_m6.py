@@ -6,8 +6,9 @@ Cases:
   deployed_strong      (step 2, after deployment) run_campaign-style run on Agent Engine
   deployed_borderline  (step 2) a brief that should need at least one revision round
 
-Budgets (across M6): 5 campaign runs; 24 images, and the script stops and reports once 18
-M6 images have been used. Images are counted from the bucket listing (objects created
+Budgets (across M6): 5 counted campaign runs, at most 8 attempts in total; 24 images, and the
+script stops and reports once 18 M6 images have been used. A run that stops before the Designer
+with 0 images is logged but not counted against the 5. Images are counted from the bucket listing (objects created
 under campaign-images/ during each run). Runs rejected with HTTP 403 are not counted.
 
 Every captured output (orchestrator and each server) is checked for the Notion token, a
@@ -45,6 +46,7 @@ load_dotenv(STARTER_DIR / ".env")
 import mask_output  # noqa: E402
 
 CAMPAIGN_BUDGET = 5
+ATTEMPT_CAP = 8
 IMAGE_BUDGET = 24
 IMAGE_STOP_AT = 18
 SPECIALIST_DIRS = {  # agent name -> (folder, env var)
@@ -403,6 +405,9 @@ def main() -> int:
             continue
         runs = sum(1 for e in log if e.get("counted", True))
         images_used = sum(e.get("images", 0) for e in log if e.get("counted", True))
+        if len(log) >= ATTEMPT_CAP:
+            print(f"[stop] attempt cap reached ({len(log)}/{ATTEMPT_CAP})")
+            break
         if runs >= CAMPAIGN_BUDGET:
             print(f"[stop] campaign budget reached ({runs}/{CAMPAIGN_BUDGET})")
             break
@@ -417,6 +422,10 @@ def main() -> int:
         entry["images"] = len(r["images"])
         if "403" in r.get("error_tail", "") and "PERMISSION_DENIED" in r.get("error_tail", ""):
             entry["counted"] = False
+        reached_designer = any(o["agent"] == "designer" for o in r.get("outputs", []))
+        if not reached_designer and not r["images"]:
+            entry["counted"] = False
+            entry["note"] = "stopped before the Designer with 0 images (not counted)"
         log_path.write_text(json.dumps(log, indent=2))
         checks = campaign_checks(r, r["images"], r.get("cards"), r.get("server_requests"), r["leaks"])
         if case != "local_a2a":
@@ -443,7 +452,8 @@ def main() -> int:
     used_runs = sum(1 for e in log if e.get("counted", True))
     used_images = sum(e.get("images", 0) for e in log if e.get("counted", True))
     print(f"Secret scan of evidence ({len(files)} files): " + ("OK" if not hits else f"FAIL {hits}"))
-    print(f"Campaign runs: {used_runs}/{CAMPAIGN_BUDGET}. M6 images: {used_images}/{IMAGE_BUDGET} "
+    print(f"Campaign runs: {used_runs}/{CAMPAIGN_BUDGET} (attempts {len(log)}/{ATTEMPT_CAP}). "
+          f"M6 images: {used_images}/{IMAGE_BUDGET} "
           f"(stop at {IMAGE_STOP_AT}). Evidence: {out_dir}")
     return 1 if hits else 0
 

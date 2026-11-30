@@ -14,6 +14,8 @@
   {
     "case": "deployed_strong",
     "at": "2026-11-30T04:33:17",
-    "images": 0
+    "images": 0,
+    "counted": false,
+    "note": "stopped before the Designer with 0 images (not counted; budget rule of 2026-11-30)"
   }
 ]
