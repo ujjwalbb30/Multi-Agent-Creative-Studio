@@ -30,6 +30,7 @@ MARKERS = {
     "notion token": re.compile(rb"ntn" + rb"_[A-Za-z0-9]{20,}"),
     "notion legacy secret": re.compile(rb"secret" + rb"_[A-Za-z0-9]{20,}"),
     "bearer header with token": re.compile(rb"Bear" + rb"er [A-Za-z0-9_.\-]{20,}"),
+    "signed URL signature": re.compile(rb"X-Goog-" + rb"Signature=[0-9a-f]{20,}"),
 }
 VALUE_VARS = ("NOTION_TOKEN", "NOTION_PROJECT_DATABASE_ID", "NOTION_TASKS_DATABASE_ID",
               "GOOGLE_CLOUD_PROJECT", "GOOGLE_CLOUD_PROJECT_NUMBER", "GCS_IMAGES_BUCKET")
