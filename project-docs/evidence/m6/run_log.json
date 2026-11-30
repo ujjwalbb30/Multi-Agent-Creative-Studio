@@ -22,5 +22,11 @@
     "case": "deployed_strong",
     "at": "2026-11-30T15:03:08",
     "images": 7
+  },
+  {
+    "case": "constraint_check_image",
+    "kind": "image",
+    "images": 1,
+    "at": "2026-11-30T15:24:44"
   }
 ]
