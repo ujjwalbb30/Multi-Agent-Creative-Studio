@@ -30,6 +30,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from typing import Optional
 
 STARTER_DIR = pathlib.Path(__file__).resolve().parents[1]
 REPO_ROOT = STARTER_DIR.parents[1]
@@ -58,7 +59,14 @@ BRIEFS = {
     "local_a2a": ("Create a complete Instagram campaign for Ember & Oak, a small-batch coffee roastery in "
                   "Austin, Texas, targeting local remote workers. Brand voice: warm, crafted, community-minded."),
 }
-CASES = {"local_a2a": "Five local A2A specialist servers + local orchestrator (no auth, Notion off)"}
+BRIEFS["deployed_strong"] = (
+    "Create a complete Instagram campaign for Ember & Oak, a small-batch coffee roastery in Austin, Texas. "
+    "Audience: local remote workers who want a calm, high-quality place to work. Goal: grow Instagram "
+    "followers and weekday visits. Brand voice: warm, crafted, community-minded.")
+CASES = {
+    "local_a2a": "Five local A2A specialist servers + local orchestrator (no auth, Notion off)",
+    "deployed_strong": "Deployed: Agent Engine orchestrator + Cloud Run specialists (IAM auth, Notion on), strong brief",
+}
 PAIRS = mask_output.load_values()
 
 
@@ -191,7 +199,8 @@ def wait_for_cards(urls: dict, timeout: float = 120) -> dict:
 # ---------------------------------------------------------------- checks
 
 
-def campaign_checks(r: dict, images: list[str], cards: dict, server_requests: dict, leaks: list) -> list[dict]:
+def campaign_checks(r: dict, images: list[str], cards: Optional[dict], server_requests: Optional[dict],
+                    leaks: list) -> list[dict]:
     outs = r.get("outputs", [])
     agents_in_order = [o["agent"] for o in outs]
     first = [a for i, a in enumerate(agents_in_order) if a not in agents_in_order[:i]]
@@ -201,12 +210,18 @@ def campaign_checks(r: dict, images: list[str], cards: dict, server_requests: di
     blocked = [e for e in r.get("timeline", []) if e.get("blocked")]
     text = r.get("final_text", "")
     c = lambda name, ok, detail="": {"check": name, "ok": bool(ok), "detail": detail}  # noqa: E731
-    out = [
-        c("all five agent cards served at /.well-known/agent-card.json", len(cards) == 5, f"{len(cards)} cards"),
+    out = []
+    if cards is not None:
+        out.append(c("all five agent cards served at /.well-known/agent-card.json", len(cards) == 5, f"{len(cards)} cards"))
+    out += [
         c("captured output has no Notion token, bearer header or Notion IDs", not leaks, f"{leaks}" if leaks else ""),
         c("pipeline order: Strategist -> Copywriter -> Designer -> Critic", first[:4] == ORDER, f"{first}"),
-        c("every specialist call went over A2A (requests seen by each server)",
-          all(server_requests.get(a, 0) >= agents_in_order.count(a) for a in set(agents_in_order)), f"{server_requests}"),
+    ]
+    if server_requests is not None:
+        out.append(c("every specialist call went over A2A (requests seen by each server)",
+                     all(server_requests.get(a, 0) >= agents_in_order.count(a) for a in set(agents_in_order)),
+                     f"{server_requests}"))
+    out += [
         c("every Critic verdict parsed by the contract", verdicts and all(v.get("verdict") for v in verdicts),
           f"{len(verdicts)} verdicts"),
         c(f"revision rounds within the cap ({os.getenv('MAX_REVISION_ROUNDS', '2')})",
@@ -285,6 +300,85 @@ def run_local_a2a(out_dir: pathlib.Path) -> dict:
                 "exit_code": proc.returncode, "error_tail": tail}
 
 
+def gate_summary(state: dict) -> dict:
+    """The orchestrator's gate history, read back from the session state."""
+    from creative_director import campaign_gate as gate
+
+    inv = next((k.split(":")[1] for k in state if k.startswith(gate.OUT_PREFIX)), "")
+    ctx = type("Ctx", (), {"state": type("S", (), {"to_dict": lambda s: dict(state)})(), "invocation_id": inv})()
+    outs = gate.outputs(ctx)
+    return {
+        "outputs": [{k: v for k, v in o.items() if k != "t"} | {"order": i} for i, o in enumerate(outs)],
+        "reasks": [v for k, v in state.items() if k.startswith(gate.REASK_PREFIX)],
+        "rounds_used": gate.rounds_used(ctx),
+        "pm_gate_at_end": list(gate.pm_gate(ctx)),
+        "llm_calls": next((v for k, v in state.items() if k.startswith(gate.LLM_CALLS_PREFIX)), None),
+    }
+
+
+def _parts(event: dict) -> list:
+    return ((event or {}).get("content") or {}).get("parts") or []
+
+
+def run_deployed(case: str) -> dict:
+    """One campaign through the deployed Agent Engine, streaming, with timings."""
+    import vertexai
+    from vertexai import Client
+
+    from creative_director import campaign_gate as gate
+
+    project = os.environ["GOOGLE_CLOUD_PROJECT"]
+    region = os.environ["CLOUD_RUN_REGION"]
+    vertexai.init(project=project, location=region)
+    engine = Client(project=project, location=region).agent_engines.get(
+        name=os.environ["AGENT_ENGINE_RESOURCE_NAME"])
+    since = datetime.datetime.now(datetime.timezone.utc)
+    session = engine.create_session(user_id="verifier")
+    session_id = session["id"] if isinstance(session, dict) else session.id
+    timeline, texts, raw, error = [], [], [], ""
+    t0 = time.monotonic()
+    last = t0
+    gaps = []
+    try:
+        for event in engine.stream_query(user_id="verifier", session_id=session_id, message=BRIEFS[case]):
+            now = time.monotonic()
+            gaps.append(now - last)
+            last = now
+            t = round(now - t0, 1)
+            raw.append(json.dumps(event, default=str))
+            only_text = True
+            for part in _parts(event):
+                fc = part.get("function_call") or part.get("functionCall")
+                fr = part.get("function_response") or part.get("functionResponse")
+                if fc:
+                    only_text = False
+                    timeline.append({"t": t, "event": "call", "tool": fc.get("name")})
+                if fr:
+                    only_text = False
+                    body = json.dumps(fr.get("response"), default=str)
+                    timeline.append({"t": t, "event": "result", "tool": fr.get("name"), "chars": len(body),
+                                     "blocked": gate.GATE_MARK in body})
+            if only_text:
+                texts.extend(p["text"] for p in _parts(event) if p.get("text") and not p.get("thought"))
+    except Exception as e:  # keep what streamed so far; report the error masked
+        error = mask(f"{type(e).__name__}: {e}")[:400]
+    duration = round(time.monotonic() - t0, 1)
+    state = {}
+    try:
+        sess = engine.get_session(user_id="verifier", session_id=session_id)
+        state = (sess.get("state") if isinstance(sess, dict) else getattr(sess, "state", {})) or {}
+    except Exception as e:
+        error = (error + " | " if error else "") + mask(f"get_session: {type(e).__name__}: {e}")[:300]
+    images = [mask(u) for u in bucket_objects_since(since)]
+    return gate_summary(state) | {
+        "duration_s": duration, "since": since.isoformat(), "final_text": mask("\n".join(texts).strip()),
+        "timeline": timeline, "events": len(raw), "max_gap_s": round(max(gaps), 1) if gaps else None,
+        "first_event_s": round(gaps[0], 1) if gaps else None, "stream_error": error,
+        "leaks": leak_findings("".join(raw)), "images": images, "exit_code": 1 if error else 0,
+        "error_tail": error,
+    }
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--only", nargs="+", choices=list(CASES))
@@ -319,12 +413,21 @@ def main() -> int:
         log.append(entry)
         log_path.write_text(json.dumps(log, indent=2))
         print(f"[run ] {case} ...", flush=True)
-        r = run_local_a2a(out_dir)
+        r = run_local_a2a(out_dir) if case == "local_a2a" else run_deployed(case)
         entry["images"] = len(r["images"])
         if "403" in r.get("error_tail", "") and "PERMISSION_DENIED" in r.get("error_tail", ""):
             entry["counted"] = False
         log_path.write_text(json.dumps(log, indent=2))
-        r |= {"checks": campaign_checks(r, r["images"], r["cards"], r["server_requests"], r["leaks"]),
+        checks = campaign_checks(r, r["images"], r.get("cards"), r.get("server_requests"), r["leaks"])
+        if case != "local_a2a":
+            checks += [
+                {"check": "stream completed without error", "ok": not r["stream_error"],
+                 "detail": r["stream_error"]},
+                {"check": "duration and streaming vs Agent Engine's request limit (informational)", "ok": True,
+                 "detail": f"{r['duration_s']} s total, {r['events']} events, first event after "
+                           f"{r['first_event_s']} s, longest gap {r['max_gap_s']} s"},
+            ]
+        r |= {"checks": checks,
               "ran_at": entry["at"], "commit": git_commit(), "duration_s": r.get("duration_s", 0)}
         write_evidence(out_dir, case, r)
         failed = [x["check"] for x in r["checks"] if not x["ok"]]
