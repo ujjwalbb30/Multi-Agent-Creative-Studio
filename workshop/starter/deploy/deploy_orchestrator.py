@@ -92,7 +92,7 @@ def init_vertex_ai():
     print(f"  Staging: {STAGING_BUCKET}")
 
 
-def deploy_orchestrator(auto_deploy_specialists=False):
+def deploy_orchestrator(auto_deploy_specialists=False, update_resource_name=None):
     """Deploy using single-stage approach - create with all config at once.
 
     Args:
@@ -188,7 +188,12 @@ def deploy_orchestrator(auto_deploy_specialists=False):
         # discovers and tarballs local packages for upload to the staging bucket.
         os.chdir(project_root / "agents")
 
-        agent_engine_resource = agent_engines.create(
+        # --action update redeploys the existing engine in place (same ID); deploy creates one.
+        create_or_update = (
+            (lambda **kw: agent_engines.update(resource_name=update_resource_name, **kw))
+            if update_resource_name else agent_engines.create
+        )
+        agent_engine_resource = create_or_update(
             agent_engine=adk_app,
             display_name=DISPLAY_NAME,
             requirements=[
@@ -225,7 +230,8 @@ def deploy_orchestrator(auto_deploy_specialists=False):
             service_account=ORCHESTRATOR_SA,
         ) if not DRY_RUN else None
         if DRY_RUN:
-            print(f"\n[dry-run] would call agent_engines.create(service_account={ORCHESTRATOR_SA}, "
+            print(f"\n[dry-run] would call agent_engines.{'update' if update_resource_name else 'create'}"
+                  f"(service_account={ORCHESTRATOR_SA}, "
                   "extra_packages=['creative_director'], env_vars as listed above); nothing created.")
             return None, None
 
@@ -430,7 +436,7 @@ def main():
     )
     parser.add_argument(
         "--action",
-        choices=["deploy", "test", "cleanup"],
+        choices=["deploy", "update", "test", "cleanup"],
         default="deploy",
         help="Action to perform: deploy (create Agent Engine), test (test deployment), cleanup (delete Agent Engine)",
     )
@@ -451,6 +457,15 @@ def main():
     )
 
     args = parser.parse_args()
+
+    if args.action == "update":
+        resource = args.resource_name or os.getenv("AGENT_ENGINE_RESOURCE_NAME")
+        if not resource:
+            print("Error: --resource_name or AGENT_ENGINE_RESOURCE_NAME is required for update")
+            sys.exit(1)
+        deploy_orchestrator(update_resource_name=resource)
+        print("\n✓ Agent Engine updated in place")
+        return
 
     if args.action == "deploy":
         try:

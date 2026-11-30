@@ -25,12 +25,12 @@ except ImportError:
 try:
     from .prompt import SYSTEM_INSTRUCTION_TEMPLATE
     from .campaign_gate import (CRITIC, COPYWRITER, DESIGNER, PM, STRATEGIST, ReaskingAgentTool,
-                                a2a_http_client, critic_needs_reask, gate_after_tool, gate_before_tool,
+                                AuthenticatedRemoteA2aAgent, critic_needs_reask, gate_after_tool, gate_before_tool,
                                 limit_llm_calls, max_revision_rounds, strategist_needs_reask)
 except ImportError:
     from prompt import SYSTEM_INSTRUCTION_TEMPLATE  # direct execution fallback
     from campaign_gate import (CRITIC, COPYWRITER, DESIGNER, PM, STRATEGIST, ReaskingAgentTool,
-                               a2a_http_client, critic_needs_reask, gate_after_tool, gate_before_tool,
+                               AuthenticatedRemoteA2aAgent, critic_needs_reask, gate_after_tool, gate_before_tool,
                                limit_llm_calls, max_revision_rounds, strategist_needs_reask)
 
 load_dotenv()
@@ -85,12 +85,13 @@ def create_creative_director():
         if not url:
             continue
         timeout = float(os.getenv(f"A2A_TIMEOUT_{name.upper()}", str(default_timeout)))
-        remote = RemoteA2aAgent(
+        # Auth is decided at request time, not here: Agent Engine runs the object that
+        # was built (and pickled) on the deploying machine.
+        remote = AuthenticatedRemoteA2aAgent(
             name=name,
             description=description,
             agent_card=f"{url.rstrip('/')}{AGENT_CARD_WELL_KNOWN_PATH}",
             timeout=timeout,
-            httpx_client=a2a_http_client(url, timeout),
         )
         tool = (ReaskingAgentTool(agent=remote, needs_reask=needs_reask) if needs_reask
                 else AgentTool(agent=remote))

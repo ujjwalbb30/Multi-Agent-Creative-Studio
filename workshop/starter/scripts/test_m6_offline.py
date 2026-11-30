@@ -361,6 +361,9 @@ async def test_auth_and_wiring() -> None:
            isinstance(tools["brand_strategist"], gate.ReaskingAgentTool)
            and isinstance(tools["critic"], gate.ReaskingAgentTool)
            and type(tools["designer"]) is AgentTool)
+    expect("specialists are AuthenticatedRemoteA2aAgent with no client built at import",
+           all(isinstance(tools[n].agent, gate.AuthenticatedRemoteA2aAgent) and tools[n].agent._httpx_client is None
+               for n in gate.SPECIALISTS))
     expect("agent cards at the current well-known path",
            all(tools[n].agent._agent_card_source.endswith("/.well-known/agent-card.json") for n in gate.SPECIALISTS))
     expect("A2A timeouts: Designer 1800 s, Critic 900 s, others 600 s",
@@ -372,6 +375,54 @@ async def test_auth_and_wiring() -> None:
     expect("prompt: rounds from env, no 'proceed regardless'",
            "At most 2 revision rounds" in cd.root_agent.instruction
            and "regardless of score" not in cd.root_agent.instruction)
+
+
+# ------------------------------------------------------------ deploy-time packaging (regression)
+
+PICKLE_CHILD = r'''
+import asyncio, os, sys, cloudpickle, httpx
+sys.path.insert(0, os.environ["AGENTS_DIR"])
+from creative_director import campaign_gate as gate
+gate.GoogleIdTokenAuth._fetch = lambda self: "fake-id-token-" + self._audience.rsplit(":", 1)[-1]
+app = cloudpickle.loads(open(os.environ["PICKLE_PATH"], "rb").read())
+
+async def main():
+    tools = {getattr(t, "name", ""): t for t in app.root_agent.tools}
+    agent = tools["designer"].agent
+    client = await agent._ensure_httpx_client()
+    req = httpx.Request("GET", agent._agent_card_source)
+    sent = await client.auth.async_auth_flow(req).__anext__() if client.auth else req
+    print("AUTH", sent.headers.get("Authorization"))
+    print("TIMEOUT", client.timeout.read)
+
+asyncio.run(main())
+'''
+
+
+def test_deploy_packaging() -> None:
+    """Agent Engine runs the object built on the deploying machine (cloudpickle).
+
+    Build with A2A_AUTH unset (as on a developer laptop), load in a new process whose
+    environment says google_id_token (as on Agent Engine): the token must be attached.
+    """
+    import subprocess
+    import tempfile
+
+    import cloudpickle
+
+    with tempfile.TemporaryDirectory() as d:
+        path = pathlib.Path(d) / "app.pkl"
+        path.write_bytes(cloudpickle.dumps(cd.root_app))
+        env = {**os.environ, "AGENTS_DIR": str(STARTER_DIR / "agents"), "PICKLE_PATH": str(path),
+               "A2A_AUTH": "google_id_token"}
+        proc = subprocess.run([sys.executable, "-W", "ignore", "-c", PICKLE_CHILD], env=env,
+                              capture_output=True, text=True, timeout=120)
+    out = proc.stdout
+    auth = next((line.split(" ", 1)[1] for line in out.splitlines() if line.startswith("AUTH")), "")
+    expect("agent built without A2A_AUTH, run with google_id_token: ID token attached at request time",
+           auth == "Bear" + "er fake-id-token-" + os.environ["DESIGNER_AGENT_URL"].rsplit(":", 1)[-1],
+           f"exit {proc.returncode}, auth header present: {bool(auth)}")
+    expect("the lazily created client keeps the Designer's 1800 s timeout", "TIMEOUT 1800" in out)
 
 
 # ------------------------------------------------------------ specialists
@@ -436,6 +487,8 @@ async def main() -> int:
     await test_reask()
     print("== A2A auth and wiring")
     await test_auth_and_wiring()
+    print("== deploy-time packaging (regression)")
+    test_deploy_packaging()
     print("== specialists")
     await test_specialists()
     print(f"\n{'ALL PASSED' if not FAILURES else f'{len(FAILURES)} FAILED: {FAILURES}'}")

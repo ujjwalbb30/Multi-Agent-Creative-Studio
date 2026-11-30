@@ -27,6 +27,7 @@ from typing import Any, Callable, Optional
 
 import httpx
 from google.adk.agents.callback_context import CallbackContext
+from google.adk.agents.remote_a2a_agent import RemoteA2aAgent
 from google.adk.models import LlmRequest, LlmResponse
 from google.adk.tools import BaseTool, ToolContext
 from google.adk.tools.agent_tool import AgentTool
@@ -326,10 +327,34 @@ class GoogleIdTokenAuth(httpx.Auth):
 
 
 def a2a_http_client(base_url: str, timeout: float) -> Optional[httpx.AsyncClient]:
-    """An httpx client for one specialist; ID-token auth when A2A_AUTH=google_id_token."""
+    """An httpx client for one specialist; ID-token auth when A2A_AUTH=google_id_token.
+
+    Called at REQUEST time (see AuthenticatedRemoteA2aAgent), never at import: Agent
+    Engine packages the agent object built on the deploying machine, so anything decided
+    at import time would use the deployer's environment, not the engine's.
+    """
     mode = os.getenv("A2A_AUTH", "none")
     if mode == "none":
         return None
     if mode != "google_id_token":
         raise RuntimeError(f"Unknown A2A_AUTH={mode!r}; use 'none' or 'google_id_token'")
     return httpx.AsyncClient(timeout=httpx.Timeout(timeout), auth=GoogleIdTokenAuth(base_url.rstrip("/")))
+
+
+class AuthenticatedRemoteA2aAgent(RemoteA2aAgent):
+    """RemoteA2aAgent that decides on ID-token auth lazily, on the first request.
+
+    In M6 the first deployed run failed with 403s: the agents were built (and
+    cloudpickled) on the deploying machine where A2A_AUTH was unset, so they carried no
+    auth client, and the engine's A2A_AUTH=google_id_token was never read. The audience
+    is the specialist's base URL, taken from its agent-card URL.
+    """
+
+    async def _ensure_httpx_client(self) -> httpx.AsyncClient:
+        if not self._httpx_client:
+            audience = self._agent_card_source.split("/.well-known/")[0]
+            client = a2a_http_client(audience, self._timeout)
+            if client is not None:
+                self._httpx_client = client
+                self._httpx_client_needs_cleanup = True
+        return await super()._ensure_httpx_client()
