@@ -38,7 +38,7 @@ fi
 PROJECT_ID="${GOOGLE_CLOUD_PROJECT:-${GCP_PROJECT_ID:-${PROJECT_ID:-}}}"
 REGION="${CLOUD_RUN_REGION:-${GCP_REGION:-${LOCATION:-us-central1}}}"
 IMAGES_BUCKET="${GCS_IMAGES_BUCKET:-${PROJECT_ID}-campaign-images}"
-SERVICE_ACCOUNTS="cs-brand-strategist cs-copywriter cs-designer cs-critic cs-project-manager cs-creative-director"
+SERVICE_ACCOUNTS="cs-brand-strategist cs-copywriter cs-designer cs-critic cs-project-manager cs-creative-director cs-builder"
 AGENT_ENGINE_RESOURCE_NAME="${AGENT_ENGINE_RESOURCE_NAME:-}"
 
 echo -e "${RED}=== AI Creative Studio — GCP Teardown ===${NC}\n"

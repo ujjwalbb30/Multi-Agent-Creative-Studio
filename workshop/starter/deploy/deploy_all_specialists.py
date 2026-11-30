@@ -35,6 +35,10 @@ DRY_RUN = "--dry-run" in sys.argv
 # and is invoked only by the orchestrator's service account.
 SA_PREFIX = "cs-"
 ORCHESTRATOR_SA_ID = "cs-creative-director"
+# Cloud Build runs source deploys as this account (the default compute account has no
+# build permissions in newer projects: "does not have storage.objects.get").
+BUILDER_SA_ID = "cs-builder"
+BUILDER_ROLES = ["roles/cloudbuild.builds.builder"]
 # Project roles: Vertex AI model calls and Cloud Logging writes.
 PROJECT_ROLES = ["roles/aiplatform.user", "roles/logging.logWriter"]
 # Request timeout per service (seconds). The Designer may wait on image quota backoff.
@@ -275,6 +279,7 @@ async def deploy_single_agent(
         # IAM auth: only the orchestrator's service account may invoke (run.invoker).
         "--no-allow-unauthenticated",
         f"--service-account={sa_email(SA_PREFIX + name, project_id)}",
+        f"--build-service-account=projects/{project_id}/serviceAccounts/{sa_email(BUILDER_SA_ID, project_id)}",
         f"--set-env-vars={env_vars}",
         "--memory=1Gi",
         "--cpu=1",
@@ -463,6 +468,22 @@ async def ensure_service_accounts(project_id: str) -> None:
                 "--condition=None", "--quiet",
             ])
         print(f"   ✓ {sa_id}: {', '.join(PROJECT_ROLES)}")
+
+    builder = sa_email(BUILDER_SA_ID, project_id)
+    code, _, _ = await run_command_async([
+        "gcloud", "iam", "service-accounts", "describe", builder, f"--project={project_id}",
+    ])
+    if code != 0 or DRY_RUN:
+        await run_command_async([
+            "gcloud", "iam", "service-accounts", "create", BUILDER_SA_ID,
+            "--display-name=Creative Studio builder", f"--project={project_id}", "--quiet",
+        ])
+    for role in BUILDER_ROLES:
+        await run_command_async([
+            "gcloud", "projects", "add-iam-policy-binding", project_id,
+            f"--member=serviceAccount:{builder}", f"--role={role}", "--condition=None", "--quiet",
+        ])
+    print(f"   ✓ {BUILDER_SA_ID}: {', '.join(BUILDER_ROLES)} (Cloud Build for source deploys)")
 
     orchestrator = sa_email(ORCHESTRATOR_SA_ID, project_id)
     await grant_bucket_role(orchestrator, "roles/storage.objectViewer", project_id)
