@@ -3,5 +3,12 @@
     "case": "local_a2a",
     "at": "2026-11-29T00:43:33",
     "images": 3
+  },
+  {
+    "case": "deployed_strong",
+    "at": "2026-11-29T23:27:09",
+    "images": 0,
+    "counted": false,
+    "note": "403 on every specialist card fetch (no auth client in the deployed agent); no campaign work; fixed in b229e6e"
   }
 ]

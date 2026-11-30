@@ -5,10 +5,10 @@ Generated with `workshop/starter/scripts/verify_m6.py`. Bucket, project ID and p
 | Case | Checks | Duration | Images | Verdicts (POSTS / VISUALS) | Revision rounds | PM | Commit |
 |---|---|---|---|---|---|---|---|
 | [local_a2a](local_a2a.md): five local A2A servers + local orchestrator, no auth, Notion off | 12/12 | 229 s | 3 | 8 APPROVED / 8 APPROVED | 0 | ran (approved) | `bb4d5f7` |
-| deployed_strong | not run (step 2) | | | | | | |
+| [pre-fix/deployed_strong](pre-fix/deployed_strong.md): first deployed attempt | 7/12 | 16 s | 0 | - | 0 | not reached | `9a84f76` (not counted: 403) |
 | deployed_borderline | not run (step 2) | | | | | | |
 
-Campaign runs used: 1 of 5. M6 images used: 3 of 24 (stop and report at 18). Full history: [run_log.json](run_log.json).
+Campaign runs used: 1 of 5 (the 403 attempt is logged but not counted). M6 images used: 3 of 24 (stop and report at 18). Full history: [run_log.json](run_log.json).
 
 ## Notes
 
@@ -39,3 +39,24 @@ retries is not visible from the orchestrator; to check in the deployed runs.
 
 **Leak checks.** The orchestrator's and every server's captured output contained no Notion token,
 bearer header or Notion database ID; the evidence folder passed `check_secrets.py`.
+
+**First deployed attempt: 403 on every specialist card fetch (fixed in `b229e6e`).** The
+Strategist's Cloud Run service logged two `GET /.well-known/agent-card.json` requests, both 403 in
+0 s; the orchestrator saw empty replies, the gate blocked a third Strategist call, and the run
+stopped and reported the error instead of continuing without research. Cause: Agent Engine runs
+the agent object built and cloudpickled on the deploying machine, where `A2A_AUTH` was unset, so
+every `RemoteA2aAgent` carried no auth client; the engine's `A2A_AUTH=google_id_token` was never
+read. Fix: `AuthenticatedRemoteA2aAgent` decides on ID-token auth when it sends its first request.
+A regression test builds the agent without `A2A_AUTH`, cloudpickles it, loads it in a new process
+with `google_id_token`, and checks the token is attached. The engine itself runs as
+`cs-creative-director` (confirmed from the engine's spec).
+
+**The Designer's ~100 s delay: two 429s, confirmed.** Vertex AI's model-invocation metric for the
+local_a2a window shows the image model with 3 successful calls (HTTP 200) and 2 rejected with 429:
+two retries (about 30 s + 60 s) on one of the three parallel image calls. No logs or new image
+runs were needed (`scripts/check_cloud_logs.py`, read-only).
+
+**Cloud Logging check (deployed attempt window).** Five services and the engine: 0 hits for the
+Notion token, either database ID, token-shaped text or bearer headers. The project ID appears only
+in log metadata (resource labels). The engine's "429" mentions are not errors (the model metric
+shows only successful calls in that window); they match the orchestrator prompt's own text.
