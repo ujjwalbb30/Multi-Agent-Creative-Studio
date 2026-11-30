@@ -47,8 +47,8 @@ import mask_output  # noqa: E402
 
 CAMPAIGN_BUDGET = 5
 ATTEMPT_CAP = 8
-IMAGE_BUDGET = 24
-IMAGE_STOP_AT = 18
+IMAGE_BUDGET = 30
+IMAGE_STOP_AT = 24
 SPECIALIST_DIRS = {  # agent name -> (folder, env var)
     "brand_strategist": ("brand_strategist", "STRATEGIST_AGENT_URL"),
     "copywriter": ("copywriter", "COPYWRITER_AGENT_URL"),
