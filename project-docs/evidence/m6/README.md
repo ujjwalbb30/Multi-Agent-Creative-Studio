@@ -111,3 +111,10 @@ All five summary headings came from the model; nothing was assembled in code.
   Engine); bucket objectViewer does not cover that. Fixed by granting
   `roles/serviceusage.serviceUsageConsumer` in `deploy_all_specialists.py`.
 - Logs: 0 secret findings; no retry messages logged.
+
+**Image links in Notion expire after one hour.** The Project Manager writes the "Generated Images"
+links it receives from the orchestrator into the Notion project page. They come from
+`get_image_links`, which returns V4 signed URLs valid for 1 hour, so the links in Notion stop
+working after that. The images stay in the bucket under `campaign-images/`. Kept as is by
+decision (no code change): the links are only for review right after a run. To see an image
+later, use its `gs://` path from the run's evidence or the Designer's reply.

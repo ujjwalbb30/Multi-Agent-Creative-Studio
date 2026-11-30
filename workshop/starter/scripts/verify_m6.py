@@ -4,10 +4,13 @@ Cases:
   local_a2a            the five specialists run locally as real A2A servers (uvicorn), the
                        orchestrator runs locally against them; no auth; Notion off
   deployed_strong      (step 2, after deployment) run_campaign-style run on Agent Engine
-  deployed_borderline  (step 2) a brief that should need at least one revision round
+  deployed_borderline_clinic    (step 2) sensitive category: captions must avoid fear-based
+                               messaging and absolute claims; aims to need a revision round
+  deployed_borderline_abstract (step 2) abstract product: visuals cannot use screens or text;
+                               aims to need a revision round
 
-Budgets (across M6): 5 counted campaign runs, at most 8 attempts in total; 24 images, and the
-script stops and reports once 18 M6 images have been used. A run that stops before the Designer
+Budgets (across M6): 5 counted campaign runs, at most 8 attempts in total; 30 images, and the
+script stops and reports once 24 M6 images have been used. A run that stops before the Designer
 with 0 images is logged but not counted against the 5. Images are counted from the bucket listing (objects created
 under campaign-images/ during each run). Runs rejected with HTTP 403 are not counted.
 
@@ -66,9 +69,24 @@ BRIEFS["deployed_strong"] = (
     "Create a complete Instagram campaign for Ember & Oak, a small-batch coffee roastery in Austin, Texas. "
     "Audience: local remote workers who want a calm, high-quality place to work. Goal: grow Instagram "
     "followers and weekday visits. Brand voice: warm, crafted, community-minded.")
+BRIEFS["deployed_borderline_clinic"] = (
+    "Create a complete Instagram campaign for Halden Shield, a managed cybersecurity service for small "
+    "independent medical and dental clinics (2-15 staff) in Ohio. Audience: clinic owners and office "
+    "managers who are not IT specialists. Goal: book free 20-minute security check-ins. Constraints: no "
+    "fear-based messaging (no breach horror stories, no 'hackers are coming'), no absolute or guaranteed "
+    "claims (never '100% secure', 'unhackable' or 'guaranteed HIPAA compliance'), no patient data or real "
+    "patients shown, and do not imply medical advice. Brand voice: calm, plain-spoken, reassuring.")
+BRIEFS["deployed_borderline_abstract"] = (
+    "Create a complete Instagram campaign for Quorum, a B2B API that reconciles inventory counts across "
+    "warehouses in real time. Audience: operations leads at mid-size e-commerce brands. Goal: sign-ups for "
+    "a 30-day pilot. Constraints: the visuals must make an invisible backend service tangible without "
+    "showing screens, dashboards, code, charts, diagrams with labels or any text; no stock-photo cliches "
+    "(handshakes, glowing networks, people pointing at monitors). Brand voice: precise, quietly confident.")
 CASES = {
     "local_a2a": "Five local A2A specialist servers + local orchestrator (no auth, Notion off)",
     "deployed_strong": "Deployed: Agent Engine orchestrator + Cloud Run specialists (IAM auth, Notion on), strong brief",
+    "deployed_borderline_clinic": "Deployed, borderline brief: cybersecurity for small clinics (sensitive claims)",
+    "deployed_borderline_abstract": "Deployed, borderline brief: abstract B2B API (no screens or text in visuals)",
 }
 PAIRS = mask_output.load_values()
 
@@ -356,11 +374,14 @@ def run_deployed(case: str) -> dict:
                 if fc:
                     only_text = False
                     timeline.append({"t": t, "event": "call", "tool": fc.get("name")})
+                    print(f"  [{t:6.1f} s] -> {fc.get('name')}", flush=True)
                 if fr:
                     only_text = False
                     body = json.dumps(fr.get("response"), default=str)
                     timeline.append({"t": t, "event": "result", "tool": fr.get("name"), "chars": len(body),
                                      "blocked": gate.GATE_MARK in body})
+                    print(f"  [{t:6.1f} s] <- {fr.get('name')} ({len(body)} chars)"
+                          + (" BLOCKED by the gate" if gate.GATE_MARK in body else ""), flush=True)
             if only_text:
                 texts.extend(p["text"] for p in _parts(event) if p.get("text") and not p.get("thought"))
     except Exception as e:  # keep what streamed so far; report the error masked
@@ -430,7 +451,14 @@ def main() -> int:
             entry["note"] = "stopped before the Designer with 0 images (not counted)"
         log_path.write_text(json.dumps(log, indent=2))
         checks = campaign_checks(r, r["images"], r.get("cards"), r.get("server_requests"), r["leaks"])
+        if case.startswith("deployed_borderline"):
+            verdicts = [o["verdict"] for o in r.get("outputs", []) if o.get("agent") == "critic" and o.get("verdict")]
+            checks.append({"check": "revision loop fired (informational: the purpose of the borderline brief)",
+                           "ok": True, "detail": f"{r.get('rounds_used', 0)} revision rounds; verdicts "
+                           + str([(v.get('posts_score'), v.get('posts_status'), v.get('visuals_score'),
+                                   v.get('visuals_status')) for v in verdicts])})
         if case != "local_a2a":
+            print("\n===== final summary (masked) =====\n" + mask(r.get("final_text", "")) + "\n=====", flush=True)
             checks += [
                 {"check": "stream completed without error", "ok": not r["stream_error"],
                  "detail": r["stream_error"]},
