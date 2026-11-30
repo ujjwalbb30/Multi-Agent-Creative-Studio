@@ -493,7 +493,15 @@ async def ensure_service_accounts(project_id: str) -> None:
         "--role=roles/iam.serviceAccountTokenCreator",
         f"--project={project_id}", "--quiet",
     ])
-    print("   ✓ orchestrator: bucket objectViewer, token creator on itself (signed image links)")
+    # On Agent Engine the Storage client names the project as quota project, which needs
+    # serviceusage.services.use on the project; without it display_image got a 403 (M6).
+    await run_command_async([
+        "gcloud", "projects", "add-iam-policy-binding", project_id,
+        f"--member=serviceAccount:{orchestrator}",
+        "--role=roles/serviceusage.serviceUsageConsumer", "--condition=None", "--quiet",
+    ])
+    print("   ✓ orchestrator: bucket objectViewer, token creator on itself (signed image links), "
+          "service usage consumer (Storage reads from Agent Engine)")
     if "--grant-critic-bucket-read" in sys.argv:
         await grant_bucket_role(sa_email(SA_PREFIX + "critic", project_id),
                                 "roles/storage.objectViewer", project_id)
