@@ -25,12 +25,12 @@ except ImportError:
 try:
     from .prompt import SYSTEM_INSTRUCTION_TEMPLATE
     from .campaign_gate import (CRITIC, COPYWRITER, DESIGNER, PM, STRATEGIST, ReaskingAgentTool,
-                                AuthenticatedRemoteA2aAgent, critic_needs_reask, gate_after_tool, gate_before_tool,
+                                AuthenticatedRemoteA2aAgent, RuntimeModelGemini, critic_needs_reask, gate_after_tool, gate_before_tool,
                                 limit_llm_calls, max_revision_rounds, strategist_needs_reask)
 except ImportError:
     from prompt import SYSTEM_INSTRUCTION_TEMPLATE  # direct execution fallback
     from campaign_gate import (CRITIC, COPYWRITER, DESIGNER, PM, STRATEGIST, ReaskingAgentTool,
-                               AuthenticatedRemoteA2aAgent, critic_needs_reask, gate_after_tool, gate_before_tool,
+                               AuthenticatedRemoteA2aAgent, RuntimeModelGemini, critic_needs_reask, gate_after_tool, gate_before_tool,
                                limit_llm_calls, max_revision_rounds, strategist_needs_reask)
 
 load_dotenv()
@@ -92,6 +92,7 @@ def create_creative_director():
             description=description,
             agent_card=f"{url.rstrip('/')}{AGENT_CARD_WELL_KNOWN_PATH}",
             timeout=timeout,
+            url_env=url_env,  # URL, timeout and auth are re-read at request time
         )
         tool = (ReaskingAgentTool(agent=remote, needs_reask=needs_reask) if needs_reask
                 else AgentTool(agent=remote))
@@ -104,10 +105,13 @@ def create_creative_director():
         else "No specialist agents configured. Set agent URLs in environment variables."
     )
 
-    system_instruction = SYSTEM_INSTRUCTION_TEMPLATE.format(
-        available_agents=available_agents_text,
-        max_revision_rounds=max_revision_rounds(),
-    )
+    # Built per request, so the round cap in the prompt is the same runtime value the
+    # gate enforces (the agent object itself is built on the deploying machine).
+    def system_instruction(ctx) -> str:
+        return SYSTEM_INSTRUCTION_TEMPLATE.format(
+            available_agents=available_agents_text,
+            max_revision_rounds=max_revision_rounds(),
+        )
 
     from google.genai import types
     generation_config = types.GenerateContentConfig(
@@ -121,7 +125,7 @@ def create_creative_director():
 
     agent = Agent(
         name="creative_director",
-        model=GEMINI_MODEL,
+        model=RuntimeModelGemini(model=GEMINI_MODEL),  # GEMINI_MODEL re-read per request
         description="Creative Director orchestrator that coordinates specialist agents",
         instruction=system_instruction,
         tools=agent_tools,
@@ -133,7 +137,7 @@ def create_creative_director():
 
     # Compaction keeps long five-agent runs (with revisions) under the token limit.
     compaction_config = EventsCompactionConfig(
-        summarizer=LlmEventSummarizer(llm=Gemini(model=GEMINI_MODEL)),
+        summarizer=LlmEventSummarizer(llm=RuntimeModelGemini(model=GEMINI_MODEL)),
         compaction_interval=3,
         overlap_size=1,
     )

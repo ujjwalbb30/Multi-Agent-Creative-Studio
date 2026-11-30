@@ -28,7 +28,8 @@ from typing import Any, Callable, Optional
 import httpx
 from google.adk.agents.callback_context import CallbackContext
 from google.adk.agents.remote_a2a_agent import RemoteA2aAgent
-from google.adk.models import LlmRequest, LlmResponse
+from a2a.utils.constants import AGENT_CARD_WELL_KNOWN_PATH as AGENT_CARD_PATH
+from google.adk.models import Gemini, LlmRequest, LlmResponse
 from google.adk.tools import BaseTool, ToolContext
 from google.adk.tools.agent_tool import AgentTool
 from google.genai import types
@@ -342,13 +343,32 @@ def a2a_http_client(base_url: str, timeout: float) -> Optional[httpx.AsyncClient
 
 
 class AuthenticatedRemoteA2aAgent(RemoteA2aAgent):
-    """RemoteA2aAgent that decides on ID-token auth lazily, on the first request.
+    """RemoteA2aAgent that reads its settings from the environment at request time.
 
-    In M6 the first deployed run failed with 403s: the agents were built (and
-    cloudpickled) on the deploying machine where A2A_AUTH was unset, so they carried no
-    auth client, and the engine's A2A_AUTH=google_id_token was never read. The audience
-    is the specialist's base URL, taken from its agent-card URL.
+    Agent Engine runs the object built (and cloudpickled) on the deploying machine. In
+    M6 the first deployed run failed with 403s because auth was decided at build time,
+    where A2A_AUTH was unset. So before the first request this agent re-reads:
+    - its URL (url_env, e.g. DESIGNER_AGENT_URL) -> the agent-card URL
+    - A2A_TIMEOUT_<NAME> -> the HTTP timeout
+    - A2A_AUTH -> ID-token auth, audience = the specialist's base URL
     """
+
+    url_env: Optional[str] = None
+
+    def apply_runtime_settings(self) -> None:
+        """Re-read URL and timeout from this process's environment (before the card is fetched)."""
+        if self._is_resolved or self._agent_card:
+            return
+        url = (os.getenv(self.url_env) or "").strip() if self.url_env else ""
+        if url:
+            self._agent_card_source = f"{url.rstrip('/')}{AGENT_CARD_PATH}"
+        timeout = os.getenv(f"A2A_TIMEOUT_{self.name.upper()}")
+        if timeout:
+            self._timeout = float(timeout)
+
+    async def _ensure_resolved(self) -> None:
+        self.apply_runtime_settings()
+        await super()._ensure_resolved()
 
     async def _ensure_httpx_client(self) -> httpx.AsyncClient:
         if not self._httpx_client:
@@ -358,3 +378,16 @@ class AuthenticatedRemoteA2aAgent(RemoteA2aAgent):
                 self._httpx_client = client
                 self._httpx_client_needs_cleanup = True
         return await super()._ensure_httpx_client()
+
+
+class RuntimeModelGemini(Gemini):
+    """Gemini whose model name comes from GEMINI_MODEL at request time.
+
+    The agent object is built on the deploying machine, so a model name read at import
+    would be the deployer's; this uses the engine's own GEMINI_MODEL on every call.
+    """
+
+    async def generate_content_async(self, llm_request: LlmRequest, stream: bool = False):
+        llm_request.model = os.getenv("GEMINI_MODEL") or llm_request.model
+        async for response in super().generate_content_async(llm_request, stream=stream):
+            yield response

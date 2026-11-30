@@ -373,8 +373,8 @@ async def test_auth_and_wiring() -> None:
            and cd.root_agent.after_tool_callback is gate.gate_after_tool
            and cd.root_agent.before_model_callback is gate.limit_llm_calls)
     expect("prompt: rounds from env, no 'proceed regardless'",
-           "At most 2 revision rounds" in cd.root_agent.instruction
-           and "regardless of score" not in cd.root_agent.instruction)
+           "At most 2 revision rounds" in cd.root_agent.instruction(None)
+           and "regardless of score" not in cd.root_agent.instruction(None))
 
 
 # ------------------------------------------------------------ deploy-time packaging (regression)
@@ -383,17 +383,32 @@ PICKLE_CHILD = r'''
 import asyncio, os, sys, cloudpickle, httpx
 sys.path.insert(0, os.environ["AGENTS_DIR"])
 from creative_director import campaign_gate as gate
-gate.GoogleIdTokenAuth._fetch = lambda self: "fake-id-token-" + self._audience.rsplit(":", 1)[-1]
+gate.GoogleIdTokenAuth._fetch = lambda self: "fake-id-token-" + self._audience  # audience visible in the token
 app = cloudpickle.loads(open(os.environ["PICKLE_PATH"], "rb").read())
 
 async def main():
+    from google.adk.models import Gemini, LlmRequest
     tools = {getattr(t, "name", ""): t for t in app.root_agent.tools}
     agent = tools["designer"].agent
+    agent.apply_runtime_settings()          # what _ensure_resolved does before fetching the card
+    print("CARD", agent._agent_card_source)
     client = await agent._ensure_httpx_client()
     req = httpx.Request("GET", agent._agent_card_source)
     sent = await client.auth.async_auth_flow(req).__anext__() if client.auth else req
     print("AUTH", sent.headers.get("Authorization"))
     print("TIMEOUT", client.timeout.read)
+    print("ROUNDS_IN_PROMPT", "At most 1 revision rounds" in app.root_agent.instruction(None))
+    print("ROUNDS_IN_GATE", gate.max_revision_rounds())
+    seen = []
+    async def fake(self, llm_request, stream=False):
+        seen.append(llm_request.model)
+        if False:
+            yield None
+    Gemini.generate_content_async = fake
+    for llm in (app.root_agent.model, app.events_compaction_config.summarizer._llm):
+        async for _ in llm.generate_content_async(LlmRequest(model=llm.model)):
+            pass
+    print("MODELS", seen)
 
 asyncio.run(main())
 '''
@@ -413,16 +428,26 @@ def test_deploy_packaging() -> None:
     with tempfile.TemporaryDirectory() as d:
         path = pathlib.Path(d) / "app.pkl"
         path.write_bytes(cloudpickle.dumps(cd.root_app))
+        # The "engine" process has different values from the build machine.
         env = {**os.environ, "AGENTS_DIR": str(STARTER_DIR / "agents"), "PICKLE_PATH": str(path),
-               "A2A_AUTH": "google_id_token"}
+               "A2A_AUTH": "google_id_token", "GEMINI_MODEL": "engine-model",
+               "DESIGNER_AGENT_URL": "https://designer.engine.example", "A2A_TIMEOUT_DESIGNER": "1234",
+               "MAX_REVISION_ROUNDS": "1"}
         proc = subprocess.run([sys.executable, "-W", "ignore", "-c", PICKLE_CHILD], env=env,
                               capture_output=True, text=True, timeout=120)
     out = proc.stdout
     auth = next((line.split(" ", 1)[1] for line in out.splitlines() if line.startswith("AUTH")), "")
-    expect("agent built without A2A_AUTH, run with google_id_token: ID token attached at request time",
-           auth == "Bear" + "er fake-id-token-" + os.environ["DESIGNER_AGENT_URL"].rsplit(":", 1)[-1],
+    expect("built without A2A_AUTH, run with google_id_token: ID token attached at request time",
+           auth == "Bear" + "er fake-id-token-https://designer.engine.example",
            f"exit {proc.returncode}, auth header present: {bool(auth)}")
-    expect("the lazily created client keeps the Designer's 1800 s timeout", "TIMEOUT 1800" in out)
+    expect("specialist URL comes from the engine's environment, not the build machine",
+           "CARD https://designer.engine.example/.well-known/agent-card.json" in out)
+    expect("A2A timeout comes from the engine's environment (A2A_TIMEOUT_DESIGNER=1234)", "TIMEOUT 1234" in out)
+    expect("round cap in the prompt and in the gate both come from the engine (1)",
+           "ROUNDS_IN_PROMPT True" in out and "ROUNDS_IN_GATE 1" in out)
+    expect("model name comes from the engine for the agent and the compaction summarizer",
+           "MODELS ['engine-model', 'engine-model']" in out,
+           next((l for l in out.splitlines() if l.startswith("MODELS")), proc.stderr[-200:]))
 
 
 # ------------------------------------------------------------ specialists
