@@ -11,7 +11,7 @@ Generated with `workshop/starter/scripts/verify_m6.py`. Bucket, project ID and p
 | [deployed_strong](deployed_strong.md): Designer reply in code, image rules in every prompt, summary sections, serviceUsageConsumer | 12/12 | 374 s | 3 | 9/8 APPROVED | 0 | called; Notion project + 10 tasks | `4e12ba0` + grant |
 | deployed_borderline | not run (step 2) | | | | | | |
 
-Campaign runs used: 4 of 6 counted, 7 of 10 attempts (403 and stopped-before-Designer runs are logged but not counted). M6 images: 17 of 36 (budget raised from 24 to 30, then 36; stop and report at 30). M6 images used: 3 of 24 (stop and report at 18). Full history: [run_log.json](run_log.json).
+Campaign runs used: 5 of 6 counted, 8 of 10 attempts (403 and stopped-before-Designer runs are logged but not counted). M6 images: 20 of 36 (budget raised from 24 to 30, then 36; stop and report at 30). M6 images used: 3 of 24 (stop and report at 18). Full history: [run_log.json](run_log.json).
 
 ## Notes
 
@@ -157,3 +157,14 @@ Read-only investigation:
   error reply (it uses one of its two re-asks, so at most 3 calls); a second error stops the campaign
   with "research failed" instead of continuing, and the gate blocks the Copywriter after an error
   reply. The attempt cap is now 10, since failures before the Designer cost no images.
+
+**deployed_borderline_clinic_format (attempt 8): clean pass, 14/14, no revision; the Critic missed two issues.**
+Run by the author ([evidence](deployed_borderline_clinic_format_attempt8.md),
+[console](deployed_borderline_clinic_format_attempt8.console.txt)). 249.3 s, 3 images,
+POSTS 9 / VISUALS 9 APPROVED, Strategist re-asked once (grounded on the re-ask), PM and Notion ran.
+The brief and the verbatim captions reached the Critic (session state; the Critic confirmed the length,
+date and hashtag rules), but it approved Post 2's closing line "Secure a spot in our founding cohort
+today" (banned urgency/scarcity wording) and three identical hashtag sets. The code checker missed both
+too (now extended). Fix: Critic instruction with concrete banned-tone wording and a hashtag-reuse rule
+(Critic only); a direct text-only check with these captions then returned POSTS NEEDS_REVISION naming
+the line. See [critic_direct_check.md](critic_direct_check.md).

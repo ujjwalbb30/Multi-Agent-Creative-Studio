@@ -36,3 +36,37 @@ POSTS: 1 NEEDS_REVISION | VISUALS: None NOT_REVIEWED
 - Priority Revisions: Total rewrite to align with the correct brand (Halden Shield), the correct audience (clinics), and the specific format constraints (date and character count).
 - Overall Score: 1/10
 ```
+
+## Second direct check (after the banned-tone and hashtag-reuse rules, `dad9759`)
+
+Same method: the request was built with the gate's `brief_blocks()` from the clinic_format brief and the **real captions of attempt 8** (which the Critic had approved 9/10), text only, no images.
+
+Result: POSTS NEEDS_REVISION (5/10), quoting Post 2's closing line "Secure a spot in our founding cohort today" as urgency/scarcity wording and flagging the identical hashtag set in captions 1-3.
+
+```
+request chars: 2935 | gs:// in request: False | Post 2 line in request: True
+seconds: 9.4 | tool calls seen: [] | contract parse: OK
+POSTS: 5 NEEDS_REVISION | VISUALS: None NOT_REVIEWED
+names Post 2's closing line: True | flags identical hashtag set: True
+----- Critic reply -----
+**POSTS REVIEW:**
+- Score: 5/10
+- Status: NEEDS_REVISION
+- What Works: The tone is generally calm and professional, effectively speaking to the target audience of Ohio clinic managers. The technical character limits are respected, and the pilot start date is included correctly in all posts.
+- Issues: 
+    - Caption 2: Urgency/scarcity tone - The closing line "Secure a spot in our founding cohort today" violates the ban on urgency and scarcity wording ("secure a spot", "today").
+    - Captions 1, 2, and 3: Identical hashtag set reused across posts - The exact same block of 7 hashtags is used for all three captions.
+- Suggestions: Rewrite the call-to-action in Caption 2 to use calm, non-urgent language (e.g., "We invite you to join our founding cohort"). Diversify the hashtag sets for each post to improve reach and comply with platform best practices.
+
+**VISUALS REVIEW:**
+- Score: N/A
+- Status: NOT_REVIEWED
+- What Works: No images provided for review.
+- Issues: None
+- Suggestions: None
+
+**OVERALL ASSESSMENT:**
+- All Approved: NO
+- Priority Revisions: Remove urgency/scarcity wording from Caption 2 and diversify hashtag sets across the campaign.
+- Overall Score: 5/10
+```

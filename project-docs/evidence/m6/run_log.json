@@ -45,5 +45,10 @@
     "images": 0,
     "counted": false,
     "note": "failed attempt, not counted, 0 images: the Strategist's model call ended with finish reason TOO_MANY_TOOL_CALLS (Google Search grounding); ADK's A2A server replied with its default error text; the orchestrator stopped before the Copywriter. Replaying the same request once succeeded (transient)."
+  },
+  {
+    "case": "deployed_borderline_clinic_format",
+    "at": "2026-11-30T22:56:00",
+    "images": 3
   }
 ]
