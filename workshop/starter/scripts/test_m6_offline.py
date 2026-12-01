@@ -531,6 +531,28 @@ def test_critic_tone_and_hashtags() -> None:
            and not any(x.startswith("caption 1: phrases") for x in viol))
 
 
+# ------------------------------------------------------------ scripted revision-loop demo
+
+
+def test_demo_revision_loop() -> None:
+    import subprocess
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("NOTION_", "GOOGLE_APPLICATION"))}
+    r = subprocess.run([sys.executable, "-W", "ignore", str(STARTER_DIR / "scripts" / "demo_revision_loop.py")],
+                       capture_output=True, text=True, timeout=300, cwd=STARTER_DIR, env=env)
+    out = r.stdout
+    order = ["orchestrator -> critic", "VISUALS 5 NEEDS_REVISION", "orchestrator -> project_manager  (tried before approval)",
+             "GATE BLOCKED", "orchestrator -> designer  (revision round 1)", "CRITIC FEEDBACK, verbatim",
+             "Broken visual rule: nothing else in the image", "orchestrator -> critic  (second review)",
+             "VISUALS 9 APPROVED | approved=True", "orchestrator -> project_manager  (after approval)",
+             "Timeline: week 1 shoot"]
+    pos = [out.find(k) for k in order]
+    expect("demo_revision_loop runs offline and exits 0", r.returncode == 0, r.stderr[-300:] if r.returncode else "")
+    expect("demo output labelled as scripted", out.count("[SCRIPTED DEMO") == 2)
+    expect("demo shows: NEEDS_REVISION -> PM blocked -> revision with Critic feedback -> approval -> PM allowed, in order",
+           all(x >= 0 for x in pos) and pos == sorted(pos), [k for k, x in zip(order, pos) if x < 0])
+    expect("demo: one revision round used, PM gate open at the end", "rounds used: 1 | PM gate: (True, '')" in out)
+
+
 # ------------------------------------------------------------ Critic: brief visual rules in image review
 
 
@@ -800,6 +822,8 @@ async def main() -> int:
     await test_reask()
     print("== A2A auth and wiring")
     await test_auth_and_wiring()
+    print("== scripted revision-loop demo")
+    test_demo_revision_loop()
     print("== Critic visual rules in image review")
     await test_visual_rules_review()
     print("== Critic tone and hashtag rules")
