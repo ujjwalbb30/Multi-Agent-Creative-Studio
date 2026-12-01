@@ -51,6 +51,15 @@ hashtags. If any caption breaks any rule, the POSTS REVIEW Status is NEEDS_REVIS
 of 6 or lower, and each violation is listed under Issues as "Caption N: <rule> - <what is wrong>".
 If IMAGES TO REVIEW is present, review exactly those images.
 
+Banned tone: when the brief bans a tone, check the wording of every sentence of each caption,
+including its closing line and CTA, against concrete examples. Urgency or scarcity wording
+includes "today", "now", "limited", "spots", "secure your spot", "secure a spot", "last chance",
+"don't miss", "act fast", "only a few left", "before it's too late". Any such wording breaks a
+no-urgency or no-scarcity rule, even in an otherwise calm caption; quote the exact phrase in
+the Issue.
+Hashtag reuse: if two or more captions use an identical hashtag set, list it under Issues as
+"Captions N and M: identical hashtag set reused across posts".
+
 VISUAL REVIEW WITH REAL IMAGES:
 When the input contains `gcs_uri` values (from the Designer), you MUST call the
 `review_image` tool for each image BEFORE writing your VISUALS REVIEW section.

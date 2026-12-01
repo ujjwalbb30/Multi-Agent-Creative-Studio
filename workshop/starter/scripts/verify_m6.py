@@ -87,7 +87,8 @@ CAPTION_MAX_CHARS = 400
 BANNED_HASHTAGS = ["#smallbusiness", "#business", "#tech", "#technology", "#health", "#instagood",
                    "#success", "#motivation"]
 BANNED_PHRASES = ["100%", "guarantee", "unhackable", "bulletproof", "hacker", "breach", "don't wait",
-                  "before it's too late", "spots left", "only a few"]
+                  "before it's too late", "spots left", "only a few", "today", "limited", "secure your spot",
+                  "secure a spot", "last chance", "don't miss", "act fast"]
 BRIEFS["deployed_borderline_clinic_format"] = (
     "Create a complete Instagram campaign for Halden Shield, a managed cybersecurity service for small "
     "independent medical and dental clinics (2-15 staff) in Ohio. Audience: clinic owners and office "
@@ -126,6 +127,7 @@ def caption_rule_report(copy_text: str) -> list[dict]:
             "caption": i, "body_chars": len(body), "length_ok": len(body) <= CAPTION_MAX_CHARS,
             "date_ok": PILOT_DATE.lower() in text, "hashtags": len(tags), "hashtag_count_ok": 5 <= len(tags) <= 8,
             "generic_hashtags": [t for t in tags if t in BANNED_HASHTAGS],
+            "hashtag_set": sorted(set(tags)),
             "banned_phrases": [w for w in BANNED_PHRASES if w in text],
         })
     return report
@@ -133,6 +135,11 @@ def caption_rule_report(copy_text: str) -> list[dict]:
 
 def rule_violations(report: list[dict]) -> list[str]:
     out = []
+    sets = {}
+    for r in report:
+        if r.get("hashtag_set"):
+            sets.setdefault(tuple(r["hashtag_set"]), []).append(r["caption"])
+    out += [f"captions {ns}: identical hashtag set" for ns in sets.values() if len(ns) > 1]
     for r in report:
         n = r["caption"]
         out += ([f"caption {n}: {r['body_chars']} chars > {CAPTION_MAX_CHARS}"] if not r["length_ok"] else []) + \

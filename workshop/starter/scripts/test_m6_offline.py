@@ -508,6 +508,29 @@ async def test_designer_and_summary() -> None:
     expect("prompt requires the five headings", all(h in cd.root_agent.instruction(None) for h, _ in gate.SUMMARY_SECTIONS))
 
 
+# ------------------------------------------------------------ Critic: banned tone examples, hashtag reuse
+
+
+def test_critic_tone_and_hashtags() -> None:
+    from critic import agent as critic_agent
+    import verify_m6
+    ins = critic_agent.SYSTEM_INSTRUCTION
+    expect("Critic instruction: banned tone checked against concrete urgency/scarcity examples, closing line included",
+           all(w in ins for w in ('"today"', '"secure a spot"', '"limited"', '"last chance"', "closing line and CTA")))
+    expect("Critic instruction: identical hashtag sets across posts are flagged",
+           "identical hashtag set reused across posts" in ins)
+    expect("output format unchanged (contract headings and fields still required)",
+           all(k in ins for k in ("**POSTS REVIEW:**", "**VISUALS REVIEW:**", "**OVERALL ASSESSMENT:**",
+                                  "All Approved:", "Overall Score:", "NEEDS_REVISION with a Score")))
+    tags = "#OhioClinics #PracticeManagement #OhioDentistry #OfficeManagerLife #ClinicOperations"
+    text = (f"**Caption 1: A**\nCalm text. Pilot starts 11 January 2027.\n.\n{tags}\nCTA: Save this\n\n"
+            f"**Caption 2: B**\nPilot starts 11 January 2027. Secure a spot in our founding cohort today.\n.\n{tags}\nCTA: Share")
+    viol = verify_m6.rule_violations(verify_m6.caption_rule_report(text))
+    expect("code checker (informational) flags the urgency phrase in caption 2 and the reused hashtag set",
+           any("caption 2" in x and "secure a spot" in x for x in viol) and any("identical hashtag set" in x for x in viol)
+           and not any(x.startswith("caption 1: phrases") for x in viol))
+
+
 # ------------------------------------------------------------ Strategist: one re-ask on an A2A error reply
 
 
@@ -742,6 +765,8 @@ async def main() -> int:
     await test_reask()
     print("== A2A auth and wiring")
     await test_auth_and_wiring()
+    print("== Critic tone and hashtag rules")
+    test_critic_tone_and_hashtags()
     print("== Strategist error re-ask")
     await test_strategist_error_reask()
     print("== brief, captions and images in requests")
