@@ -11,7 +11,7 @@ Generated with `workshop/starter/scripts/verify_m6.py`. Bucket, project ID and p
 | [deployed_strong](deployed_strong.md): Designer reply in code, image rules in every prompt, summary sections, serviceUsageConsumer | 12/12 | 374 s | 3 | 9/8 APPROVED | 0 | called; Notion project + 10 tasks | `4e12ba0` + grant |
 | deployed_borderline | not run (step 2) | | | | | | |
 
-Campaign runs used: 3 of 5 counted, 5 of 8 attempts (403 and stopped-before-Designer runs are logged but not counted). M6 images: 14 of 30 (budget raised from 24; stop and report at 24). M6 images used: 3 of 24 (stop and report at 18). Full history: [run_log.json](run_log.json).
+Campaign runs used: 4 of 6 counted, 6 of 8 attempts (403 and stopped-before-Designer runs are logged but not counted). M6 images: 17 of 36 (budget raised from 24 to 30, then 36; stop and report at 30). M6 images used: 3 of 24 (stop and report at 18). Full history: [run_log.json](run_log.json).
 
 ## Notes
 
@@ -118,3 +118,13 @@ links it receives from the orchestrator into the Notion project page. They come 
 working after that. The images stay in the bucket under `campaign-images/`. Kept as is by
 decision (no code change): the links are only for review right after a run. To see an image
 later, use its `gs://` path from the run's evidence or the Designer's reply.
+
+**deployed_borderline_abstract (attempt 6): clean pass, no revision.** Run by the author in their
+terminal while recording ([console](deployed_borderline_abstract.console.txt), masked). 13/13 checks,
+3 images, 226.7 s; POSTS 9 APPROVED, VISUALS 9
+APPROVED. The engine logs show the orchestrator added the brief's constraints to the
+Critic's request on its own (the prompt does not require it) and passed the captions as one-line
+summaries, not the caption text: the POSTS score was given without the captions themselves.
+
+**Local image copies for the demo** are in `images/` (compressed JPEGs named `<case>-<concept>.jpg`);
+use these, not the signed links, which expire after an hour. `verify_m6.py` now saves them for every run.
