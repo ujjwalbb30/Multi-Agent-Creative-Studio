@@ -11,7 +11,7 @@ Generated with `workshop/starter/scripts/verify_m6.py`. Bucket, project ID and p
 | [deployed_strong](deployed_strong.md): Designer reply in code, image rules in every prompt, summary sections, serviceUsageConsumer | 12/12 | 374 s | 3 | 9/8 APPROVED | 0 | called; Notion project + 10 tasks | `4e12ba0` + grant |
 | deployed_borderline | not run (step 2) | | | | | | |
 
-Campaign runs used: 5 of 6 counted, 8 of 10 attempts (403 and stopped-before-Designer runs are logged but not counted). M6 images: 20 of 36 (budget raised from 24 to 30, then 36; stop and report at 30). M6 images used: 3 of 24 (stop and report at 18). Full history: [run_log.json](run_log.json).
+Campaign runs used: 6 of 7 counted, 9 of 11 attempts (403 and stopped-before-Designer runs are logged but not counted). M6 images: 23 of 36 (budget raised from 24 to 30, then 36; stop and report at 33). M6 images used: 3 of 24 (stop and report at 18). Full history: [run_log.json](run_log.json).
 
 ## Notes
 
@@ -168,3 +168,8 @@ today" (banned urgency/scarcity wording) and three identical hashtag sets. The c
 too (now extended). Fix: Critic instruction with concrete banned-tone wording and a hashtag-reuse rule
 (Critic only); a direct text-only check with these captions then returned POSTS NEEDS_REVISION naming
 the line. See [critic_direct_check.md](critic_direct_check.md).
+
+**deployed_borderline_clinic_format (attempt 9): clean pass, 14/14, no revision.** Run by the author
+([evidence](deployed_borderline_clinic_format_attempt9.md), [console](deployed_borderline_clinic_format_attempt9.console.txt)).
+491.6 s, 3 images, POSTS 10 / VISUALS 9 APPROVED. The Critic did not flag Post 2's "Spaces are
+open" (mild scarcity) and the summary heading read "## VisualS" (cosmetic); neither was changed.
