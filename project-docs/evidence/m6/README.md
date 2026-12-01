@@ -173,3 +173,13 @@ the line. See [critic_direct_check.md](critic_direct_check.md).
 ([evidence](deployed_borderline_clinic_format_attempt9.md), [console](deployed_borderline_clinic_format_attempt9.console.txt)).
 491.6 s, 3 images, POSTS 10 / VISUALS 9 APPROVED. The Critic did not flag Post 2's "Spaces are
 open" (mild scarcity) and the summary heading read "## VisualS" (cosmetic); neither was changed.
+
+**Image review could not see the brief's visual rules (found and fixed in M6, before the last attempt).**
+`review_image` checked generic quality, logos and garbled text; the Critic passed it a context
+"derived from the copy" and must use its scores without overriding them, so count-and-composition
+rules (e.g. "exactly two objects") never reached it. Fix (Critic only): the Critic ends
+`campaign_context` with `VISUAL RULES:` copied word for word from the brief; the image reviewer
+returns `broken_visual_rules`, and code caps the score at 6 and names each broken rule in `issues`
+(result fields and output format unchanged). A direct check with an existing café image from
+attempt 5 returned VISUALS NEEDS_REVISION 1/10 naming four broken rules
+([critic_direct_check.md](critic_direct_check.md)). The code checker (informational) now also lists "spaces".

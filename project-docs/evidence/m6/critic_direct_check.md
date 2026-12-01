@@ -70,3 +70,35 @@ names Post 2's closing line: True | flags identical hashtag set: True
 - Priority Revisions: Remove urgency/scarcity wording from Caption 2 and diversify hashtag sets across the campaign.
 - Overall Score: 5/10
 ```
+
+## Third direct check: brief visual rules in the image review (`de83054`)
+
+The deployed Critic received the `deployed_borderline_visual_count` brief (via the gate's `brief_blocks()`), one simple caption and **one existing image** from attempt 5 (`deployed_strong`, a busy café scene; local copy `images/deployed_strong-neighborhood_third_space-47ff71c8.jpg`). No image was generated; `review_image` read the existing image.
+
+Result: VISUALS NEEDS_REVISION (1/10). Each issue starts with "Broken visual rule:", the text added in code when the image reviewer reports a broken rule, so the brief's rules reached `review_image` through `campaign_context` and capped the score.
+
+```
+request chars: 1439 | one gs:// URI: True
+seconds: 24.7 | tool calls seen by the caller: [] | contract parse: OK
+POSTS: 9 APPROVED | VISUALS: 1 NEEDS_REVISION | review_error: False
+names broken visual rules: True
+----- Critic reply -----
+**POSTS REVIEW:**
+- Score: 9/10
+- Status: APPROVED
+- What Works: The caption effectively captures the "tactile" and "unhurried" brand voice with the sensory detail of the weight of the mug in "both palms." It is concise and perfectly aligned with the quiet aesthetic requested in the brief.
+- Issues: None
+- Suggestions: None
+
+**VISUALS REVIEW:**
+- Score: 1/10
+- Status: NEEDS_REVISION
+- What Works: The image is a high-quality, aesthetically pleasing lifestyle photograph of a cafe with a warm and friendly atmosphere that fits a general coffee audience.
+- Issues: Broken visual rule: exactly two objects - there are dozens of objects including several people, many plants, coffee machines, furniture, and laptops; Broken visual rule: plain seamless off-white background - the background is a detailed cafe interior with windows and shelving; Broken visual rule: nothing else in the image - the image contains people, hands, plants, furniture, and equipment; Broken visual rule: no text anywhere - there is a name tag on the barista's apron with garbled text; The image completely ignores the strict minimalist studio constraints of the campaign. It is a busy environmental shot rather than a clean product shot on an off-white background.
+- Suggestions: Re-generate the image adhering strictly to the 'VISUAL RULES'. Ensure only two items are in the frame: one teal mug and one natural object (e.g., a stone). Remove all people, hands, plants, and cafe backgrounds, placing the objects on a plain, seamless off-white surface.
+
+**OVERALL ASSESSMENT:**
+- All Approved: NO
+- Priority Revisions: Re-generate the imagery to strictly follow the minimalist studio rules (two objects, off-white background, no people/plants/cafe settings).
+- Overall Score: 1/10
+```
