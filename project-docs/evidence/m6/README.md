@@ -128,3 +128,11 @@ summaries, not the caption text: the POSTS score was given without the captions 
 
 **Local image copies for the demo** are in `images/` (compressed JPEGs named `<case>-<concept>.jpg`);
 use these, not the signed links, which expire after an hour. `verify_m6.py` now saves them for every run.
+
+**Critic saw caption summaries, not captions (found and fixed in M6).** The POSTS scores in
+`deployed_strong` (attempt 5) and `deployed_borderline_abstract` came from one-line caption summaries
+the orchestrator wrote. Fix: the gate appends the original brief (stored in session state when the
+campaign starts), the latest captions verbatim and the current `gs://` list to every Critic request,
+and the brief to every Copywriter and Designer request; the Critic must check each caption against the
+brief's rules. A direct text-only check of the deployed Critic with the clinic format brief returned
+POSTS NEEDS_REVISION with the length limit named ([critic_direct_check.md](critic_direct_check.md)).
