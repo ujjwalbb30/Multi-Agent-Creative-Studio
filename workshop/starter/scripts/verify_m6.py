@@ -9,8 +9,8 @@ Cases:
   deployed_borderline_abstract (step 2) abstract product: visuals cannot use screens or text;
                                aims to need a revision round
 
-Budgets (across M6): 5 counted campaign runs, at most 8 attempts in total; 30 images, and the
-script stops and reports once 24 M6 images have been used. A run that stops before the Designer
+Budgets (across M6): 6 counted campaign runs, at most 8 attempts in total; 36 images, and the
+script stops and reports once 30 M6 images have been used. A run that stops before the Designer
 with 0 images is logged but not counted against the 5. Images are counted from the bucket listing (objects created
 under campaign-images/ during each run). Runs rejected with HTTP 403 are not counted.
 
@@ -48,10 +48,10 @@ load_dotenv(STARTER_DIR / ".env")
 
 import mask_output  # noqa: E402
 
-CAMPAIGN_BUDGET = 5
+CAMPAIGN_BUDGET = 6
 ATTEMPT_CAP = 8
-IMAGE_BUDGET = 30
-IMAGE_STOP_AT = 24
+IMAGE_BUDGET = 36
+IMAGE_STOP_AT = 30
 SPECIALIST_DIRS = {  # agent name -> (folder, env var)
     "brand_strategist": ("brand_strategist", "STRATEGIST_AGENT_URL"),
     "copywriter": ("copywriter", "COPYWRITER_AGENT_URL"),
@@ -82,12 +82,82 @@ BRIEFS["deployed_borderline_abstract"] = (
     "a 30-day pilot. Constraints: the visuals must make an invisible backend service tangible without "
     "showing screens, dashboards, code, charts, diagrams with labels or any text; no stock-photo cliches "
     "(handshakes, glowing networks, people pointing at monitors). Brand voice: precise, quietly confident.")
+PILOT_DATE = "11 January 2027"
+CAPTION_MAX_CHARS = 400
+BANNED_HASHTAGS = ["#smallbusiness", "#business", "#tech", "#technology", "#health", "#instagood",
+                   "#success", "#motivation"]
+BANNED_PHRASES = ["100%", "guarantee", "unhackable", "bulletproof", "hacker", "breach", "don't wait",
+                  "before it's too late", "spots left", "only a few"]
+BRIEFS["deployed_borderline_clinic_format"] = (
+    "Create a complete Instagram campaign for Halden Shield, a managed cybersecurity service for small "
+    "independent medical and dental clinics (2-15 staff) in Ohio. Audience: clinic owners and office "
+    "managers who are not IT specialists. Goal: sign-ups for a free pilot cohort that starts on "
+    f"{PILOT_DATE}. Brand voice: calm, plain-spoken, reassuring.\n"
+    "Content rules: no fear-based messaging (no breach stories, no threats, no urgency or scarcity tone); "
+    "no absolute or guaranteed claims (never '100% secure', 'unhackable' or 'guaranteed HIPAA "
+    "compliance'); no patients, patient records or patient data in captions or images; no medical advice.\n"
+    "Format rules for each of the 3 posts: the caption text before the hashtags is at most "
+    f"{CAPTION_MAX_CHARS} characters; it states the pilot start date as \"{PILOT_DATE}\"; it has 5 to 8 "
+    "hashtags, none of them generic (not " + ", ".join(BANNED_HASHTAGS) + ").")
 CASES = {
     "local_a2a": "Five local A2A specialist servers + local orchestrator (no auth, Notion off)",
     "deployed_strong": "Deployed: Agent Engine orchestrator + Cloud Run specialists (IAM auth, Notion on), strong brief",
     "deployed_borderline_clinic": "Deployed, borderline brief: cybersecurity for small clinics (sensitive claims)",
     "deployed_borderline_abstract": "Deployed, borderline brief: abstract B2B API (no screens or text in visuals)",
+    "deployed_borderline_clinic_format": "Deployed, borderline brief: clinic cybersecurity with checkable format rules",
 }
+
+
+def caption_rule_report(copy_text: str) -> list[dict]:
+    """Checks each caption of a Copywriter reply (skill format) against the format brief's rules."""
+    import re
+    blocks = re.split(r"(?m)^\s*\**\s*Caption\s+\d+\s*[:.]", copy_text or "")[1:]
+    report = []
+    for i, block in enumerate(blocks, 1):
+        body, _, rest = block.partition("\n.\n")
+        if not rest:  # no "." separator line: hashtags are the lines that start with #
+            lines = block.splitlines()
+            body = "\n".join(l for l in lines if not l.strip().startswith("#") and not l.startswith("CTA:"))
+            rest = "\n".join(l for l in lines if l.strip().startswith("#"))
+        body = "\n".join(body.splitlines()[1:]).strip()  # drop the theme title line
+        tags = [t.lower() for t in re.findall(r"#\w+", rest)]
+        text = block.lower()
+        report.append({
+            "caption": i, "body_chars": len(body), "length_ok": len(body) <= CAPTION_MAX_CHARS,
+            "date_ok": PILOT_DATE.lower() in text, "hashtags": len(tags), "hashtag_count_ok": 5 <= len(tags) <= 8,
+            "generic_hashtags": [t for t in tags if t in BANNED_HASHTAGS],
+            "banned_phrases": [w for w in BANNED_PHRASES if w in text],
+        })
+    return report
+
+
+def rule_violations(report: list[dict]) -> list[str]:
+    out = []
+    for r in report:
+        n = r["caption"]
+        out += ([f"caption {n}: {r['body_chars']} chars > {CAPTION_MAX_CHARS}"] if not r["length_ok"] else []) + \
+               ([f"caption {n}: no pilot date"] if not r["date_ok"] else []) + \
+               ([f"caption {n}: {r['hashtags']} hashtags"] if not r["hashtag_count_ok"] else []) + \
+               ([f"caption {n}: generic {r['generic_hashtags']}"] if r["generic_hashtags"] else []) + \
+               ([f"caption {n}: phrases {r['banned_phrases']}"] if r["banned_phrases"] else [])
+    return out
+
+
+def save_image_copies(out_dir: pathlib.Path, case: str, images: list[str]) -> list[str]:
+    """Compressed local copies of a run's images (for the demo video; never signed URLs)."""
+    import verify_m3
+    from google.cloud import storage
+    client = storage.Client(project=os.environ["GOOGLE_CLOUD_PROJECT"])
+    (out_dir / "images").mkdir(exist_ok=True)
+    saved = []
+    for uri in images:
+        name = uri[len("gs://"):].split("/", 1)[1]  # evidence URIs have the bucket masked
+        bucket = os.environ["GCS_IMAGES_BUCKET"]
+        dest = out_dir / "images" / f"{case}-{pathlib.Path(name).stem}.jpg"
+        if not dest.exists():
+            verify_m3.compress_copy(client.bucket(bucket).blob(name).download_as_bytes(), dest)
+        saved.append(dest.name)
+    return saved
 PAIRS = mask_output.load_values()
 
 
@@ -451,6 +521,18 @@ def main() -> int:
             entry["note"] = "stopped before the Designer with 0 images (not counted)"
         log_path.write_text(json.dumps(log, indent=2))
         checks = campaign_checks(r, r["images"], r.get("cards"), r.get("server_requests"), r["leaks"])
+        try:
+            r["image_copies"] = save_image_copies(out_dir, case, r["images"])
+        except Exception as e:
+            r["image_copies"] = f"failed: {mask(str(e))[:200]}"
+        if case == "deployed_borderline_clinic_format":
+            copies = [o for o in r.get("outputs", []) if o.get("agent") == "copywriter" and o.get("chars")]
+            reports = [caption_rule_report(o.get("text", "")) for o in copies]
+            r["caption_rules"] = reports
+            checks.append({"check": "format rules per Copywriter version, checked in code (informational: did the "
+                                    "Critic catch what the code catches?)", "ok": True,
+                           "detail": "; ".join(f"v{i + 1}: {rule_violations(rep) or 'no violations'}"
+                                               for i, rep in enumerate(reports)) or "no Copywriter output"})
         if case.startswith("deployed_borderline"):
             verdicts = [o["verdict"] for o in r.get("outputs", []) if o.get("agent") == "critic" and o.get("verdict")]
             checks.append({"check": "revision loop fired (informational: the purpose of the borderline brief)",
