@@ -1,6 +1,6 @@
 # Deployed, borderline brief: abstract B2B API (no screens or text in visuals)
 
-> **Note (found and fixed in M6):** in this run the Critic's POSTS score came from caption *summaries* written by the orchestrator, not the full captions (shown in the engine logs for the abstract run; this run used the same prompt). Since commit after `afb9155`, the gate appends the original brief, the verbatim captions and the current image list to every Critic request, and the Critic checks each caption against the brief's rules. See [critic_direct_check.md](critic_direct_check.md).
+> **Note (found and fixed in M6):** in this run the Critic's POSTS score came from caption *summaries* written by the orchestrator, not the full captions (shown in the engine logs for the abstract run; this run used the same prompt). Since `11da787`, the gate appends the original brief, the verbatim captions and the current image list to every Critic request, and the Critic checks each caption against the brief's rules. See [critic_direct_check.md](critic_direct_check.md).
 
 Run 2026-11-30T21:43:11, commit `1bd34c2`, 226.7 s, 3 images, 8 orchestrator model calls.
 
