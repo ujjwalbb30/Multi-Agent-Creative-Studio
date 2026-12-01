@@ -1,0 +1,30 @@
+[run ] deployed_borderline_clinic_format ...
+  [   4.3 s] -> brand_strategist
+  [  57.8 s] <- brand_strategist (49 chars)
+
+===== final summary (masked) =====
+❌ Error in Brand Strategist: An error occurred during processing.
+
+Cannot proceed with the copywriting or design steps without the foundational market research and audience insights.
+
+Would you like me to retry the Brand Strategist or should we adjust the research request?
+The following sections were assembled from the specialists' outputs:
+
+## Research
+An error occurred during processing
+
+## Captions
+Not run.
+
+## Visuals
+Not run.
+
+## Critic Review
+Not run.
+
+## Timeline
+No timeline: the campaign was not approved, so the Project Manager was not called.
+=====
+[done] deployed_borderline_clinic_format: 11/14 checks passed, 0 images, 60.7 s; FAILED: ['pipeline order: Strategist -> Copywriter -> Designer -> Critic', 'every Critic verdict parsed by the contract', 'images generated and present in the bucket']
+Secret scan of evidence (30 files): OK
+Campaign runs: 4/6 (attempts 7/8). M6 images: 17/36 (stop at 30). Evidence: /Users/ujjwalkalkhande/Desktop/github_projects/Interview_Kickstart/Multi-Agent-Creative-Studio/project-docs/evidence/m6

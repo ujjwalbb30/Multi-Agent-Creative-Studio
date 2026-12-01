@@ -11,7 +11,7 @@ Generated with `workshop/starter/scripts/verify_m6.py`. Bucket, project ID and p
 | [deployed_strong](deployed_strong.md): Designer reply in code, image rules in every prompt, summary sections, serviceUsageConsumer | 12/12 | 374 s | 3 | 9/8 APPROVED | 0 | called; Notion project + 10 tasks | `4e12ba0` + grant |
 | deployed_borderline | not run (step 2) | | | | | | |
 
-Campaign runs used: 4 of 6 counted, 6 of 8 attempts (403 and stopped-before-Designer runs are logged but not counted). M6 images: 17 of 36 (budget raised from 24 to 30, then 36; stop and report at 30). M6 images used: 3 of 24 (stop and report at 18). Full history: [run_log.json](run_log.json).
+Campaign runs used: 4 of 6 counted, 7 of 10 attempts (403 and stopped-before-Designer runs are logged but not counted). M6 images: 17 of 36 (budget raised from 24 to 30, then 36; stop and report at 30). M6 images used: 3 of 24 (stop and report at 18). Full history: [run_log.json](run_log.json).
 
 ## Notes
 
@@ -136,3 +136,24 @@ campaign starts), the latest captions verbatim and the current `gs://` list to e
 and the brief to every Copywriter and Designer request; the Critic must check each caption against the
 brief's rules. A direct text-only check of the deployed Critic with the clinic format brief returned
 POSTS NEEDS_REVISION with the length limit named ([critic_direct_check.md](critic_direct_check.md)).
+
+**deployed_borderline_clinic_format (attempt 7): failed at the Strategist, not counted, 0 images.**
+Run by the author ([console](pre-fix/deployed_borderline_clinic_format_strategist_error.console.txt),
+[evidence](pre-fix/deployed_borderline_clinic_format_strategist_error.md)). The Strategist returned the
+49-character "An error occurred during processing" after about 53 s and the orchestrator stopped.
+Read-only investigation:
+- Strategist logs: a cold start (card fetch 13 s), then the A2A POST returned HTTP 200 after 40 s. At
+  03:36:51 UTC the Strategist logged `model call failed: TOO_MANY_TOOL_CALLS`, the Gemini finish
+  reason when Google Search grounding makes too many tool calls in one turn. Its M2 callback
+  replaced the empty answer with "Research failed (TOO_MANY_TOOL_CALLS)", but the event kept its
+  `error_code`, so ADK's A2A converter sent a failed status with its default text first, and that
+  is what the orchestrator got.
+- Model metrics for the window: 2 calls to the text model, both 200; no 429, quota error or
+  blocked response. No `SAFETY` finish reason.
+- Safety: the brief reached the Strategist only as the orchestrator's paraphrase; one text-only
+  replay of that exact request against the deployed Strategist finished in 22.8 s with no error
+  (ungrounded, the known ~60% case). Conclusion: transient model behaviour, not a safety block.
+- Proposed fix (orchestrator only, offline-tested, not yet deployed): one re-ask of the Strategist on an
+  error reply (it uses one of its two re-asks, so at most 3 calls); a second error stops the campaign
+  with "research failed" instead of continuing, and the gate blocks the Copywriter after an error
+  reply. The attempt cap is now 10, since failures before the Designer cost no images.
