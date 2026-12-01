@@ -223,6 +223,9 @@ def gate_before_tool(tool: BaseTool, args: dict[str, Any], tool_context: ToolCon
         ctx.state[BRIEF_KEY] = _user_text(ctx)  # a new campaign starts here
     if name == COPYWRITER and not done[STRATEGIST]:
         return _blocked("the Copywriter needs the Brand Strategist's research first")
+    if name == COPYWRITER and not [o for o in outputs(ctx, STRATEGIST) if not o.get("error")]:
+        return _blocked("the Brand Strategist returned an error, so there is no research; stop and tell "
+                        "the user that research failed and the campaign can be run again")
     if name == DESIGNER and not done[COPYWRITER]:
         return _blocked("the Designer needs the Copywriter's captions first")
     if name == CRITIC:
@@ -300,6 +303,8 @@ def gate_after_tool(tool: BaseTool, args: dict[str, Any], tool_context: ToolCont
     record = {"agent": tool.name, "t": time.time_ns(), "chars": len(text.strip()),
               "text": text[:SUMMARY_TEXT_CHARS],
               "gcs_uris": list(dict.fromkeys(u.rstrip(".") for u in GCS_URI_RE.findall(text)))}
+    if tool.name == STRATEGIST:
+        record["error"] = STRATEGIST_FAILED_MARK in text or is_error_reply(text)
     if tool.name == CRITIC:
         copy_v, design_v = versions(ctx)
         parsed = verdict_contract.parse(text)
@@ -322,6 +327,27 @@ def limit_llm_calls(callback_context: CallbackContext, llm_request: LlmRequest) 
 
 
 # ---------------------------------------------------------------- re-asking tools
+
+
+try:  # the text ADK's A2A server sends when the remote agent's event has an error_code
+    from google.adk.a2a.converters.event_converter import DEFAULT_ERROR_MESSAGE as A2A_ERROR_TEXT
+except ImportError:  # pragma: no cover
+    A2A_ERROR_TEXT = "An error occurred during processing"
+STRATEGIST_FAILED_MARK = "BRAND STRATEGIST FAILED"
+STRATEGIST_FAILED_NOTE = (
+    f"{STRATEGIST_FAILED_MARK}: the Brand Strategist returned an error again after one re-ask, so there "
+    "is no research. Do not call the Copywriter or any other specialist. Tell the user that research "
+    "failed with a model error (likely transient) and that they can run the campaign again.")
+ERROR_REASK_MESSAGE = (
+    "Your previous attempt ended with an error before producing research. Research again from the "
+    "start: use at most 9 focused google_search calls in total (combine related questions into one "
+    "query), then write the four research sections.")
+
+
+def is_error_reply(text: str) -> bool:
+    """An A2A error reply (ADK's default error text), an empty reply, or the Strategist's own failure text."""
+    t = (text or "").strip()
+    return not t or t.startswith(A2A_ERROR_TEXT) or t.startswith("⚠ Research failed (")
 
 
 def strategist_needs_reask(text: str) -> Optional[str]:
@@ -378,8 +404,10 @@ class ReaskingAgentTool(AgentTool):
 
     def __init__(self, agent, needs_reask: Callable[[str], Optional[str]], max_reasks: int = 1,
                  final_note: Callable[[str], str] = default_final_note,
-                 allow_reask: Callable[[ToolContext], bool] = lambda ctx: True, **kwargs):
+                 allow_reask: Callable[[ToolContext], bool] = lambda ctx: True,
+                 reask_on_error: bool = False, **kwargs):
         super().__init__(agent=agent, **kwargs)
+        self._reask_on_error = reask_on_error
         self._needs_reask = needs_reask
         self._max_reasks = max_reasks
         self._final_note = final_note
@@ -387,7 +415,22 @@ class ReaskingAgentTool(AgentTool):
 
     async def run_async(self, *, args: dict[str, Any], tool_context: ToolContext) -> Any:
         result = await super().run_async(args=args, tool_context=tool_context)
-        for attempt in range(self._max_reasks):
+        reasks_left = self._max_reasks
+        if self._reask_on_error and is_error_reply(_text_of(result)):
+            # One re-ask on an error reply (e.g. TOO_MANY_TOOL_CALLS, seen intermittently); it uses
+            # one of the agent's re-asks, so the worst case number of calls does not grow.
+            logger.warning("Re-asking %s once after an error reply", self.name)
+            tool_context.state[_key(REASK_PREFIX, tool_context)] = {
+                "agent": self.name, "reason": "error reply", "error": True}
+            result = await super().run_async(args=dict(
+                args, request=f"{args.get('request', '')}\n\nNOTE FROM THE CREATIVE DIRECTOR: {ERROR_REASK_MESSAGE}"),
+                tool_context=tool_context)
+            reasks_left -= 1
+            if is_error_reply(_text_of(result)):
+                tool_context.state[_key(REASK_PREFIX, tool_context, ":final")] = {
+                    "agent": self.name, "final": True, "error": True, "reason": "error reply after re-ask"}
+                return f"{_text_of(result)}\n\n{STRATEGIST_FAILED_NOTE}"
+        for attempt in range(reasks_left):
             reason = self._needs_reask(_text_of(result))
             if not reason or not self._allow_reask(tool_context):
                 break

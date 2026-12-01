@@ -97,8 +97,10 @@ def create_creative_director():
         if name == STRATEGIST:
             # Still ungrounded after the re-ask -> continue, research marked unverified.
             # Ungrounded about half the time (see evidence/m6/strategist_grounding.md): re-ask twice.
+            # An A2A error reply (TOO_MANY_TOOL_CALLS seen once in M6) -> one re-ask; if it fails
+            # again the orchestrator stops with "research failed" instead of continuing.
             tool = ReaskingAgentTool(agent=remote, needs_reask=needs_reask, max_reasks=2,
-                                     final_note=strategist_final_note)
+                                     final_note=strategist_final_note, reask_on_error=True)
         elif name == DESIGNER:
             # An empty reply / no gs:// lines -> re-ask once, only if the image budget allows it.
             tool = ReaskingAgentTool(agent=remote, needs_reask=designer_needs_reask,

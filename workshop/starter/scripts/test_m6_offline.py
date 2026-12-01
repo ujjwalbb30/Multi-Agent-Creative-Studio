@@ -315,6 +315,7 @@ async def test_reask() -> None:
         tool._needs_reask, tool._max_reasks = gate.strategist_needs_reask, 1
         tool._final_note = gate.strategist_final_note
         tool._allow_reask = lambda ctx: True
+        tool._reask_on_error = False
         script["brand_strategist"] = ["...\n⚠ No Google Search results were used for this response", "grounded research"]
         state = FakeState()
         out = await tool.run_async(args={"request": "research X"}, tool_context=Ctx(state, call_id="r1"))
@@ -507,6 +508,68 @@ async def test_designer_and_summary() -> None:
     expect("prompt requires the five headings", all(h in cd.root_agent.instruction(None) for h, _ in gate.SUMMARY_SECTIONS))
 
 
+# ------------------------------------------------------------ Strategist: one re-ask on an A2A error reply
+
+
+async def test_strategist_error_reask() -> None:
+    calls, script = [], []
+
+    async def fake_run(self, *, args, tool_context):
+        calls.append(args["request"])
+        return script.pop(0)
+
+    real = AgentTool.run_async
+    AgentTool.run_async = fake_run
+    try:
+        tools = {getattr(t, "name", ""): t for t in cd.root_agent.tools}
+        st = tools["brand_strategist"]
+        expect("deployed Strategist tool re-asks on error replies", st._reask_on_error is True and st._max_reasks == 2)
+        expect("A2A error text matches ADK's constant", gate.A2A_ERROR_TEXT == "An error occurred during processing")
+        expect("error-reply detection: A2A text, empty, Strategist failure text; not normal research",
+               gate.is_error_reply("An error occurred during processing") and gate.is_error_reply("  ")
+               and gate.is_error_reply("⚠ Research failed (TOO_MANY_TOOL_CALLS). No results")
+               and not gate.is_error_reply("**Audience Insights:** ..."))
+
+        grounded = "**Audience Insights:** grounded research"
+        script[:] = ["An error occurred during processing", grounded]
+        state = FakeState()
+        out = await st.run_async(args={"request": "research"}, tool_context=Ctx(state, call_id="e1"))
+        expect("error reply -> re-asked once with the error message, research kept",
+               out == grounded and len(calls) == 2 and gate.ERROR_REASK_MESSAGE in calls[1])
+        expect("error re-ask recorded", any(v.get("error") for k, v in state.items() if k.startswith(gate.REASK_PREFIX)))
+
+        calls.clear()
+        warn = "research\n⚠ No Google Search results were used for this response"
+        script[:] = ["An error occurred during processing", warn, warn]
+        out = await st.run_async(args={"request": "research"}, tool_context=Ctx(FakeState(), call_id="e2"))
+        expect("error re-ask uses one of the two re-asks: at most 3 calls in total",
+               len(calls) == 3 and gate.RESEARCH_UNVERIFIED_NOTE in out)
+
+        calls.clear()
+        script[:] = ["An error occurred during processing", "An error occurred during processing"]
+        out = await st.run_async(args={"request": "research"}, tool_context=Ctx(FakeState(), call_id="e3"))
+        expect("error twice -> exactly one re-ask, then BRAND STRATEGIST FAILED (no unverified-continue note)",
+               len(calls) == 2 and gate.STRATEGIST_FAILED_NOTE in out and gate.RESEARCH_UNVERIFIED_NOTE not in out)
+        c = Campaign()
+        c.call("brand_strategist", output=out)
+        blocked = c.call("copywriter")[0]
+        expect("gate blocks the Copywriter after a failed Strategist", blocked and "no research" in blocked)
+        c2 = Campaign()
+        c2.call("brand_strategist", output="An error occurred during processing")
+        expect("gate also blocks on a bare A2A error reply", c2.call("copywriter")[0] is not None)
+        c3 = Campaign()
+        c3.call("brand_strategist", output=grounded)
+        expect("normal research still lets the Copywriter run", c3.call("copywriter")[0] is None)
+
+        calls.clear()
+        crit = tools["critic"]
+        script[:] = ["An error occurred during processing", verdict_text()]
+        await crit.run_async(args={"request": "review"}, tool_context=Ctx(FakeState(), call_id="e4"))
+        expect("only the Strategist has the error re-ask (Critic: its own re-ask path)", crit._reask_on_error is False)
+    finally:
+        AgentTool.run_async = real
+
+
 # ------------------------------------------------------------ brief, captions and images in requests
 
 
@@ -679,6 +742,8 @@ async def main() -> int:
     await test_reask()
     print("== A2A auth and wiring")
     await test_auth_and_wiring()
+    print("== Strategist error re-ask")
+    await test_strategist_error_reask()
     print("== brief, captions and images in requests")
     test_brief_in_requests()
     print("== Designer reply, image prompts, summary")
