@@ -531,6 +531,41 @@ def test_critic_tone_and_hashtags() -> None:
            and not any(x.startswith("caption 1: phrases") for x in viol))
 
 
+# ------------------------------------------------------------ Critic: brief visual rules in image review
+
+
+async def test_visual_rules_review() -> None:
+    import json as _json
+    from unittest import mock
+    from critic import agent as critic_agent, image_review_tool as irt
+
+    ins = critic_agent.SYSTEM_INSTRUCTION
+    expect("Critic passes the brief's image rules word for word as VISUAL RULES in campaign_context",
+           '"VISUAL RULES:"' in ins and "word for word" in ins)
+    src = pathlib.Path(irt.__file__).read_text()
+    expect("review prompt: check every VISUAL RULE by looking (count, colours, background, extras)",
+           "count the" in src and "objects, check their colours, the background" in src and "broken_visual_rules" in src)
+
+    R = irt._GeminiReview
+    base = dict(score=9, approval_status="APPROVED", what_works="w", issues="None", suggestions="None")
+    expect("no broken rule -> score and issues unchanged", irt.apply_visual_rules(R(**base)) == (9, "None"))
+    sc, iss = irt.apply_visual_rules(R(**base, broken_visual_rules=["exactly two objects - there are four"]))
+    expect("broken rule -> score capped at 6, rule named in issues",
+           sc == 6 and iss.startswith("Broken visual rule: exactly two objects - there are four"))
+    sc2, _ = irt.apply_visual_rules(R(**dict(base, score=4, approval_status="NEEDS_REVISION"), broken_visual_rules=["x"]))
+    expect("a lower score is kept", sc2 == 4)
+
+    payload = _json.dumps(dict(base, broken_visual_rules=["nothing else in the image - a saucer and coffee beans"]))
+    fake = mock.MagicMock()
+    fake.aio.models.generate_content = mock.AsyncMock(return_value=mock.MagicMock(text=payload))
+    with mock.patch.object(irt.genai, "Client", return_value=fake), \
+         mock.patch.dict(os.environ, {"GEMINI_MODEL": "test-model", "GOOGLE_CLOUD_PROJECT": "p"}):
+        r = await irt.review_image("gs://b/campaign-images/x.png", "c1", "Mugs. VISUAL RULES: exactly two objects")
+    expect("review_image end to end: NEEDS_REVISION, score 6, rule named, result fields unchanged",
+           r["status"] == "success" and r["score"] == 6 and r["approval_status"] == "NEEDS_REVISION"
+           and "saucer and coffee beans" in r["issues"] and "broken_visual_rules" not in r)
+
+
 # ------------------------------------------------------------ Strategist: one re-ask on an A2A error reply
 
 
@@ -765,6 +800,8 @@ async def main() -> int:
     await test_reask()
     print("== A2A auth and wiring")
     await test_auth_and_wiring()
+    print("== Critic visual rules in image review")
+    await test_visual_rules_review()
     print("== Critic tone and hashtag rules")
     test_critic_tone_and_hashtags()
     print("== Strategist error re-ask")

@@ -88,7 +88,7 @@ BANNED_HASHTAGS = ["#smallbusiness", "#business", "#tech", "#technology", "#heal
                    "#success", "#motivation"]
 BANNED_PHRASES = ["100%", "guarantee", "unhackable", "bulletproof", "hacker", "breach", "don't wait",
                   "before it's too late", "spots left", "only a few", "today", "limited", "secure your spot",
-                  "secure a spot", "last chance", "don't miss", "act fast"]
+                  "secure a spot", "last chance", "don't miss", "act fast", "spaces"]
 BRIEFS["deployed_borderline_clinic_format"] = (
     "Create a complete Instagram campaign for Halden Shield, a managed cybersecurity service for small "
     "independent medical and dental clinics (2-15 staff) in Ohio. Audience: clinic owners and office "

@@ -63,7 +63,9 @@ Hashtag reuse: if two or more captions use an identical hashtag set, list it und
 VISUAL REVIEW WITH REAL IMAGES:
 When the input contains `gcs_uri` values (from the Designer), you MUST call the
 `review_image` tool for each image BEFORE writing your VISUALS REVIEW section.
-Pass the GCS URI, the concept name, and a brief campaign context derived from the copy.
+Pass the GCS URI, the concept name, and a brief campaign context derived from the copy. If the
+CAMPAIGN BRIEF has rules for the images, end campaign_context with "VISUAL RULES:" followed by
+those rules copied word for word from the brief (do not summarize them).
 The tool returns structured fields: `score`, `approval_status`, `what_works`, `issues`,
 `suggestions`. Use these directly - do not re-score or override them. Aggregate across
 all concepts (use the lowest score and NEEDS_REVISION if any concept needs revision).
