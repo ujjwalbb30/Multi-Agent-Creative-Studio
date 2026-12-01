@@ -11,7 +11,7 @@ Generated with `workshop/starter/scripts/verify_m6.py`. Bucket, project ID and p
 | [deployed_strong](deployed_strong.md): Designer reply in code, image rules in every prompt, summary sections, serviceUsageConsumer | 12/12 | 374 s | 3 | 9/8 APPROVED | 0 | called; Notion project + 10 tasks | `4e12ba0` + grant |
 | deployed_borderline | not run (step 2) | | | | | | |
 
-Campaign runs used: 6 of 7 counted, 9 of 11 attempts (403 and stopped-before-Designer runs are logged but not counted). M6 images: 23 of 36 (budget raised from 24 to 30, then 36; stop and report at 33). M6 images used: 3 of 24 (stop and report at 18). Full history: [run_log.json](run_log.json).
+Campaign runs used: 7 of 7 counted, 10 of 11 attempts (403 and stopped-before-Designer runs are logged but not counted). M6 images: 26 of 36 (budget raised from 24 to 30, then 36; stop and report at 33). M6 images used: 3 of 24 (stop and report at 18). Full history: [run_log.json](run_log.json).
 
 ## Notes
 
@@ -183,3 +183,14 @@ returns `broken_visual_rules`, and code caps the score at 6 and names each broke
 (result fields and output format unchanged). A direct check with an existing café image from
 attempt 5 returned VISUALS NEEDS_REVISION 1/10 naming four broken rules
 ([critic_direct_check.md](critic_direct_check.md)). The code checker (informational) now also lists "spaces".
+
+**deployed_borderline_visual_count (attempt 10, the last): clean pass, 13/13, no revision.** Run by the
+author ([evidence](deployed_borderline_visual_count.md), [console](deployed_borderline_visual_count.console.txt)).
+POSTS 7 / VISUALS 10 APPROVED. Plainly: the Critic gave VISUALS 10/10 although image 2 is lit from the
+right, breaking the brief's "soft daylight from the left" rule; the other rules (two objects, teal mug,
+non-teal natural object, no text or logo) are met. The third image link in the summary is broken (the
+orchestrator dropped `campaign-images/` when calling `get_image_links`; the object is fine). The gate
+blocked a Copywriter call after the approval (intended). No more campaigns are run in M6.
+
+**All M6 runs with their real status: [runs_index.md](runs_index.md).** Revision evidence: attempt 4
+(live) plus the offline gate tests and the scripted [demo_revision_loop.md](demo_revision_loop.md).
