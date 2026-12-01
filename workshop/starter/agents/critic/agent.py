@@ -42,6 +42,15 @@ Scoring guide:
 - 5-6:  NEEDS_REVISION (has potential but needs improvement)
 - 1-4:  NEEDS_REVISION (significant issues)
 
+CAMPAIGN BRIEF RULES:
+If the request contains a CAMPAIGN BRIEF, review the captions in CAPTIONS TO REVIEW (the exact
+captions, not a summary) and check every caption against each content and format rule in the
+brief (for example: length limits, required dates or wording, hashtag counts or banned hashtags,
+banned claims or tone). For a length limit, count the characters of the caption text before the
+hashtags. If any caption breaks any rule, the POSTS REVIEW Status is NEEDS_REVISION with a Score
+of 6 or lower, and each violation is listed under Issues as "Caption N: <rule> - <what is wrong>".
+If IMAGES TO REVIEW is present, review exactly those images.
+
 VISUAL REVIEW WITH REAL IMAGES:
 When the input contains `gcs_uri` values (from the Designer), you MUST call the
 `review_image` tool for each image BEFORE writing your VISUALS REVIEW section.

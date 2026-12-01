@@ -151,8 +151,10 @@ class FakeState(dict):
 
 
 class Ctx:
-    def __init__(self, state, invocation_id="inv-1", call_id="c"):
+    def __init__(self, state, invocation_id="inv-1", call_id="c", user_text=None):
         self.state, self.invocation_id, self.function_call_id = state, invocation_id, call_id
+        from google.genai import types as _t
+        self.user_content = _t.Content(role="user", parts=[_t.Part(text=user_text)]) if user_text else None
 
 
 class Tool:
@@ -163,13 +165,14 @@ class Tool:
 class Campaign:
     """Drives the gate the way the orchestrator's tool calls would."""
 
-    def __init__(self):
+    def __init__(self, user_text=None, invocation_id="inv-1"):
         self.state = FakeState()
         self.n = 0
+        self.user_text, self.invocation_id = user_text, invocation_id
 
     def call(self, name, request="do it", output=None):
         self.n += 1
-        ctx = Ctx(self.state, call_id=f"call-{self.n}")
+        ctx = Ctx(self.state, invocation_id=self.invocation_id, call_id=f"call-{self.n}", user_text=self.user_text)
         args = {"request": request}
         blocked = gate.gate_before_tool(Tool(name), args, ctx)
         if blocked:
@@ -504,6 +507,43 @@ async def test_designer_and_summary() -> None:
     expect("prompt requires the five headings", all(h in cd.root_agent.instruction(None) for h, _ in gate.SUMMARY_SECTIONS))
 
 
+# ------------------------------------------------------------ brief, captions and images in requests
+
+
+def test_brief_in_requests() -> None:
+    from critic import agent as critic_agent
+    brief = "Campaign for Halden Shield. Format rules: captions at most 400 characters; state 11 January 2027."
+    c = Campaign(user_text=brief)
+    c.call("brand_strategist", output="research")
+    _, cw_args = c.call("copywriter", request="Write 3 captions.",
+                        output="**Caption 1: Calm**\nFull caption text one.\n.\n#a #b #c #d #e\nCTA: Book")
+    expect("Copywriter request gets the brief verbatim", gate.BRIEF_MARK in cw_args["request"] and brief in cw_args["request"])
+    _, d_args = c.call("designer", request="Make images.")
+    expect("Designer request gets the brief verbatim (and the design constraints)",
+           brief in d_args["request"] and gate.DESIGN_CONSTRAINTS in d_args["request"])
+    _, cr_args = c.call("critic", request="Review: caption 1 focuses on calm.", output=verdict_text(posts=5, vis="8/10"))
+    r = cr_args["request"]
+    expect("Critic request gets brief + verbatim captions + current gs:// list",
+           brief in r and gate.CAPTIONS_MARK in r and "Full caption text one." in r
+           and gate.IMAGES_MARK in r and "gs://test-bucket/campaign-images/img3.png" in r)
+    expect("appended once (no duplicate brief)", r.count(gate.BRIEF_MARK) == 1)
+    # revision: the Critic then sees the NEW captions
+    c.call("copywriter", request="Revise.", output="**Caption 1: Calm v2**\nShorter caption two.\n.\n#a #b #c #d #e\nCTA: Book")
+    _, cr2 = c.call("critic", request="Review again.", output=verdict_text())
+    expect("after a revision the Critic gets the latest captions, not the old ones",
+           "Shorter caption two." in cr2["request"] and "Full caption text one." not in cr2["request"])
+    # a later turn ("yes, continue") keeps the original brief
+    c.user_text = "yes, continue"
+    expect("stored brief survives a later user turn", gate.campaign_brief(Ctx(c.state, user_text="yes, continue")) == brief)
+    # Strategist/PM requests untouched
+    c2 = Campaign(user_text=brief)
+    _, s_args = c2.call("brand_strategist", request="Research.")
+    expect("Strategist request is not changed", s_args["request"] == "Research.")
+    expect("Critic instruction requires checking brief rules on the exact captions",
+           "CAMPAIGN BRIEF RULES" in critic_agent.SYSTEM_INSTRUCTION
+           and "NEEDS_REVISION with a Score" in critic_agent.SYSTEM_INSTRUCTION)
+
+
 # ------------------------------------------------------------ deploy-time packaging (regression)
 
 PICKLE_CHILD = r'''
@@ -639,6 +679,8 @@ async def main() -> int:
     await test_reask()
     print("== A2A auth and wiring")
     await test_auth_and_wiring()
+    print("== brief, captions and images in requests")
+    test_brief_in_requests()
     print("== Designer reply, image prompts, summary")
     await test_designer_and_summary()
     print("== deploy-time packaging (regression)")

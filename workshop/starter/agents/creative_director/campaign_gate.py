@@ -61,6 +61,48 @@ DESIGN_CONSTRAINTS = (
 )
 
 
+BRIEF_KEY = "cd_campaign_brief"  # session-level: survives a later "yes, continue" turn
+BRIEF_MARK = "CAMPAIGN BRIEF (verbatim from the user"
+CAPTIONS_MARK = "CAPTIONS TO REVIEW (verbatim"
+IMAGES_MARK = "IMAGES TO REVIEW (current version"
+
+
+def _user_text(ctx) -> str:
+    content = getattr(ctx, "user_content", None)
+    if not content or not content.parts:
+        return ""
+    return "".join(p.text for p in content.parts if getattr(p, "text", None)).strip()
+
+
+def campaign_brief(ctx) -> str:
+    """The user's original campaign brief: stored when the campaign starts (first Strategist call)."""
+    return ctx.state.get(BRIEF_KEY) or _user_text(ctx)
+
+
+def brief_blocks(ctx, name: str) -> str:
+    """Verbatim context the gate appends to a creative specialist's request.
+
+    The orchestrator model writes the specialists' requests; in M6 it passed the Critic one-line
+    caption summaries and only sometimes the brief's rules. Appending the brief, and for the
+    Critic the exact captions and current images, makes that independent of the model.
+    """
+    out = ""
+    brief = campaign_brief(ctx)
+    if brief:
+        rule = ("check every caption against each of its rules" if name == CRITIC
+                else "follow every rule in it")
+        out += f"\n\n{BRIEF_MARK}; {rule}):\n{brief}"
+    if name == CRITIC:
+        copy = [o for o in outputs(ctx, COPYWRITER) if o.get("chars")]
+        if copy:
+            out += f"\n\n{CAPTIONS_MARK}, latest Copywriter version):\n{copy[-1].get('text', '')}"
+        design = [o for o in outputs(ctx, DESIGNER) if o.get("gcs_uris")]
+        if design:
+            out += (f"\n\n{IMAGES_MARK}; review exactly these):\n"
+                    + "\n".join(f"- {u}" for u in design[-1]["gcs_uris"]))
+    return out
+
+
 def max_revision_rounds() -> int:
     return int(os.getenv("MAX_REVISION_ROUNDS", "2"))
 
@@ -177,6 +219,8 @@ def gate_before_tool(tool: BaseTool, args: dict[str, Any], tool_context: ToolCon
 
     if name == STRATEGIST and tried[STRATEGIST] >= 2:
         return _blocked("the Brand Strategist has already been called twice in this campaign")
+    if name == STRATEGIST and not tried[STRATEGIST] and _user_text(ctx):
+        ctx.state[BRIEF_KEY] = _user_text(ctx)  # a new campaign starts here
     if name == COPYWRITER and not done[STRATEGIST]:
         return _blocked("the Copywriter needs the Brand Strategist's research first")
     if name == DESIGNER and not done[COPYWRITER]:
@@ -230,6 +274,8 @@ def gate_before_tool(tool: BaseTool, args: dict[str, Any], tool_context: ToolCon
             args["request"] = str(args.get("request", "")) + _revision_block(v, name, round_no)
         if name == DESIGNER and DESIGN_CONSTRAINTS not in str(args.get("request", "")):
             args["request"] = str(args.get("request", "")) + f"\n\n{DESIGN_CONSTRAINTS}"
+    if name in (COPYWRITER, DESIGNER, CRITIC) and BRIEF_MARK not in str(args.get("request", "")):
+        args["request"] = str(args.get("request", "")) + brief_blocks(ctx, name)
 
     ctx.state[_key(CALL_PREFIX, ctx)] = {"agent": name, "t": time.time_ns()}
     return None
