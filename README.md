@@ -31,6 +31,7 @@ The published codelab is live at **https://ani-in.github.io/Multi-Agent-Creative
 - [Code Walkthrough](#code-walkthrough)
 - [Sample Data and Things to Try](#sample-data-and-things-to-try)
 - [Customization](#customization)
+- [Known Limitations](#known-limitations)
 - [Troubleshooting](#troubleshooting)
 - [Project Structure](#project-structure)
 - [Security Notes](#security-notes)
@@ -406,6 +407,32 @@ Reference material the Copywriter draws on lives in `agents/copywriter/skills/in
 | Change retry attempts / backoff | `agents/<specialist>/retry.py` and `agents/creative_director/retry.py` |
 | Resize Cloud Run instances (memory, CPU, scaling) | `deploy/deploy_all_specialists.py:L183-L291` |
 | Add or remove a specialist | register a new `agent.py` plus Dockerfile, add it to the agents list in `deploy/deploy_all_specialists.py:L32-L58`, and wire its `*_AGENT_URL` into the orchestrator |
+
+## Known Limitations
+
+**Brand Strategist grounding is unreliable.** In M6 measurements the Strategist's answer was not
+grounded in Google Search results in roughly 60% of calls (5 of 8 ungrounded in a Cloud Run vs.
+local comparison; about the same on Cloud Run and locally, so it is not a deployment problem).
+When it is ungrounded it made no search at all and says "No reliable ... data". The Strategist
+detects this itself and appends a warning ("No Google Search results were used").
+See `project-docs/evidence/m6/strategist_grounding.md`.
+
+**The Strategist's model call can end with `TOO_MANY_TOOL_CALLS`.** Seen once in M6: Google Search
+grounding made too many tool calls in one turn and the model returned no answer. Over A2A the
+orchestrator then receives ADK's default error text, "An error occurred during processing". A replay
+of the same request succeeded, so it is intermittent.
+
+**What the orchestrator does about both** (`agents/creative_director/campaign_gate.py`):
+
+| Strategist reply | Orchestrator behaviour |
+|---|---|
+| Ungrounded (warning present) | Re-asked with an explicit instruction to search first; up to 2 re-asks |
+| Still ungrounded after the re-asks | Campaign continues; research marked "research unverified" in the summary |
+| Error reply (A2A default error text, empty, or "Research failed (...)") | Re-asked once; this uses one of the 2 re-asks, so at most 3 Strategist calls |
+| Error again after that re-ask | Campaign stops with "research failed"; the gate blocks the Copywriter |
+
+Other limitations: the Critic estimates caption character counts (a caption only slightly over a
+limit may pass); image links written to Notion are signed URLs that expire after one hour.
 
 ## Troubleshooting
 
