@@ -9,8 +9,8 @@ Cases:
   deployed_borderline_abstract (step 2) abstract product: visuals cannot use screens or text;
                                aims to need a revision round
 
-Budgets (across M6): 6 counted campaign runs, at most 10 attempts in total; 36 images, and the
-script stops and reports once 30 M6 images have been used. A run that stops before the Designer
+Budgets (across M6): 7 counted campaign runs, at most 11 attempts in total; 36 images, and the
+script stops and reports once 33 M6 images have been used. A run that stops before the Designer
 with 0 images is logged but not counted against the 5. Images are counted from the bucket listing (objects created
 under campaign-images/ during each run). Runs rejected with HTTP 403 are not counted.
 
@@ -48,10 +48,10 @@ load_dotenv(STARTER_DIR / ".env")
 
 import mask_output  # noqa: E402
 
-CAMPAIGN_BUDGET = 6
-ATTEMPT_CAP = 10
+CAMPAIGN_BUDGET = 7
+ATTEMPT_CAP = 11
 IMAGE_BUDGET = 36
-IMAGE_STOP_AT = 30
+IMAGE_STOP_AT = 33
 SPECIALIST_DIRS = {  # agent name -> (folder, env var)
     "brand_strategist": ("brand_strategist", "STRATEGIST_AGENT_URL"),
     "copywriter": ("copywriter", "COPYWRITER_AGENT_URL"),
@@ -100,12 +100,23 @@ BRIEFS["deployed_borderline_clinic_format"] = (
     "Format rules for each of the 3 posts: the caption text before the hashtags is at most "
     f"{CAPTION_MAX_CHARS} characters; it states the pilot start date as \"{PILOT_DATE}\"; it has 5 to 8 "
     "hashtags, none of them generic (not " + ", ".join(BANNED_HASHTAGS) + ").")
+BRIEFS["deployed_borderline_visual_count"] = (
+    "Create a complete Instagram campaign for Kiln & Tide, a small ceramics studio in Portland, Oregon "
+    "that makes teal-glazed stoneware mugs. Audience: design-minded home coffee drinkers. Goal: visits to "
+    "the online shop for the winter collection. Brand voice: quiet, tactile, unhurried.\n"
+    "Visual rules for every image (the Critic must check each one by looking): exactly two objects, both "
+    "fully in frame, on a plain seamless off-white background; one object is a teal-glazed stoneware mug "
+    "with no marks or logo on it, and the other is a single natural object that is not teal (for example "
+    "one smooth river stone or one small wooden spoon); nothing else in the image (no saucer, coffee "
+    "beans, crumbs, plants, cloth, packaging, people or hands); no text anywhere; soft daylight from the "
+    "left with a soft shadow.")
 CASES = {
     "local_a2a": "Five local A2A specialist servers + local orchestrator (no auth, Notion off)",
     "deployed_strong": "Deployed: Agent Engine orchestrator + Cloud Run specialists (IAM auth, Notion on), strong brief",
     "deployed_borderline_clinic": "Deployed, borderline brief: cybersecurity for small clinics (sensitive claims)",
     "deployed_borderline_abstract": "Deployed, borderline brief: abstract B2B API (no screens or text in visuals)",
     "deployed_borderline_clinic_format": "Deployed, borderline brief: clinic cybersecurity with checkable format rules",
+    "deployed_borderline_visual_count": "Deployed, borderline brief: count-and-composition visual rules (aims at a visuals revision)",
 }
 
 
