@@ -61,4 +61,4 @@ Imagine a digital environment that feels as steady as your clinical practice. Se
 =====
 [done] deployed_borderline_clinic_format: 14/14 checks passed, 3 images, 491.6 s
 Secret scan of evidence (42 files): OK
-Campaign runs: 6/6 (attempts 9/10). M6 images: 23/36 (stop at 30). Evidence: /Users/ujjwalkalkhande/Desktop/github_projects/Interview_Kickstart/Multi-Agent-Creative-Studio/project-docs/evidence/m6
+Campaign runs: 6/6 (attempts 9/10). M6 images: 23/36 (stop at 30). Evidence: ~/Desktop/github_projects/Interview_Kickstart/Multi-Agent-Creative-Studio/project-docs/evidence/m6

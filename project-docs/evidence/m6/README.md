@@ -234,3 +234,13 @@ bucket, Cloud Run URLs, emails, Notion workspace or page URLs, image-link query 
   `mask_output.py`: the call order including the Copywriter and Designer revisions, then the masked final
   summary with the five sections, signed image links reduced to `?<signed-url-params-redacted>`, and the
   totals. The window title and the local home path are redacted.
+
+**Teardown (run by the author after the screenshots).** [teardown.console.txt](teardown.console.txt)
+(masked): the five Cloud Run services, the Agent Engine, the `cloud-run-source-deploy` repository, the
+three buckets (images, agent staging, run sources), the three Notion secrets and the seven `cs-*` service
+accounts were deleted. [teardown_listings.md](teardown_listings.md) (read-only, masked, afterwards):
+0 Cloud Run services, 0 Agent Engines, 0 Artifact Registry repositories, 0 buckets, 0 secrets, 0 `cs-*`
+service accounts; 14 project IAM bindings left for the deleted accounts (`deleted:serviceAccount:cs-…`),
+removed separately after approval. Masking fixes made here: Agent Engine IDs in `reasoningEngines/…`
+paths and local home folders are now masked by `mask_output.py` and flagged by `check_secrets.py`; six
+earlier console files that still contained the local home path were re-masked.

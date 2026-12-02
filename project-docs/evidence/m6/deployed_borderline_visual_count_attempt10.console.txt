@@ -68,4 +68,4 @@ For those who find beauty in the grain of wood and the cool surface of a river s
 =====
 [done] deployed_borderline_visual_count: 13/13 checks passed, 3 images, 308.5 s
 Secret scan of evidence (48 files): OK
-Campaign runs: 7/7 (attempts 10/11). M6 images: 26/36 (stop at 33). Evidence: /Users/ujjwalkalkhande/Desktop/github_projects/Interview_Kickstart/Multi-Agent-Creative-Studio/project-docs/evidence/m6
+Campaign runs: 7/7 (attempts 10/11). M6 images: 26/36 (stop at 33). Evidence: ~/Desktop/github_projects/Interview_Kickstart/Multi-Agent-Creative-Studio/project-docs/evidence/m6

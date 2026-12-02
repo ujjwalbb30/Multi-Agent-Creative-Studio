@@ -58,4 +58,4 @@ The campaign is scheduled to launch on **December 11, 2026**, starting with the 
 =====
 [done] deployed_borderline_abstract: 13/13 checks passed, 3 images, 226.7 s
 Secret scan of evidence (20 files): OK
-Campaign runs: 4/5 (attempts 6/8). M6 images: 17/30 (stop at 24). Evidence: /Users/ujjwalkalkhande/Desktop/github_projects/Interview_Kickstart/Multi-Agent-Creative-Studio/project-docs/evidence/m6
+Campaign runs: 4/5 (attempts 6/8). M6 images: 17/30 (stop at 24). Evidence: ~/Desktop/github_projects/Interview_Kickstart/Multi-Agent-Creative-Studio/project-docs/evidence/m6

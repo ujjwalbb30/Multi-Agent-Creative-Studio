@@ -80,4 +80,4 @@ For those who understand that design-minded living is found in the objects we to
 =====
 [done] deployed_borderline_visual_count: 13/13 checks passed, 6 images, 384.1 s
 Secret scan of evidence (59 files): OK
-Campaign runs: 8/8 (attempts 11/11). M6 images: 32/36 (stop at 33). Evidence: /Users/ujjwalkalkhande/Desktop/github_projects/Interview_Kickstart/Multi-Agent-Creative-Studio/project-docs/evidence/m6
+Campaign runs: 8/8 (attempts 11/11). M6 images: 32/36 (stop at 33). Evidence: ~/Desktop/github_projects/Interview_Kickstart/Multi-Agent-Creative-Studio/project-docs/evidence/m6

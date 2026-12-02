@@ -27,4 +27,4 @@ No timeline: the campaign was not approved, so the Project Manager was not calle
 =====
 [done] deployed_borderline_clinic_format: 11/14 checks passed, 0 images, 60.7 s; FAILED: ['pipeline order: Strategist -> Copywriter -> Designer -> Critic', 'every Critic verdict parsed by the contract', 'images generated and present in the bucket']
 Secret scan of evidence (30 files): OK
-Campaign runs: 4/6 (attempts 7/8). M6 images: 17/36 (stop at 30). Evidence: /Users/ujjwalkalkhande/Desktop/github_projects/Interview_Kickstart/Multi-Agent-Creative-Studio/project-docs/evidence/m6
+Campaign runs: 4/6 (attempts 7/8). M6 images: 17/36 (stop at 30). Evidence: ~/Desktop/github_projects/Interview_Kickstart/Multi-Agent-Creative-Studio/project-docs/evidence/m6

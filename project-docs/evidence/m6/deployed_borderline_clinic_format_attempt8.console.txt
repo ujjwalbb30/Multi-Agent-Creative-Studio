@@ -67,4 +67,4 @@ To the office managers keeping Ohio's independent clinics running: we’re here 
 =====
 [done] deployed_borderline_clinic_format: 14/14 checks passed, 3 images, 249.3 s
 Secret scan of evidence (36 files): OK
-Campaign runs: 5/6 (attempts 8/10). M6 images: 20/36 (stop at 30). Evidence: /Users/ujjwalkalkhande/Desktop/github_projects/Interview_Kickstart/Multi-Agent-Creative-Studio/project-docs/evidence/m6
+Campaign runs: 5/6 (attempts 8/10). M6 images: 20/36 (stop at 30). Evidence: ~/Desktop/github_projects/Interview_Kickstart/Multi-Agent-Creative-Studio/project-docs/evidence/m6
