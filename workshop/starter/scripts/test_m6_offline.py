@@ -687,6 +687,32 @@ def test_brief_in_requests() -> None:
            and "NEEDS_REVISION with a Score" in critic_agent.SYSTEM_INSTRUCTION)
 
 
+# ------------------------------------------------------------ output masking
+
+
+def test_masking() -> None:
+    sys.path.insert(0, str(STARTER_DIR / "scripts"))
+    import mask_output as mo
+    pairs = [("test-bucket-images", "<GCS_IMAGES_BUCKET>"), ("test-project", "<GOOGLE_CLOUD_PROJECT>")]
+    fake_id = "12345" + "67890123456789"  # built at run time so the secret scan does not flag this file
+    engine = f"  Agent Engine: projects/<GOOGLE_CLOUD_PROJECT_NUMBER>/locations/us-central1/reasoningEngines/{fake_id}"
+    out = mo.mask(engine, pairs)
+    expect("Agent Engine ID in a reasoningEngines path is masked",
+           out.endswith("reasoningEngines/<AGENT_ENGINE_ID>") and fake_id not in out)
+    warn = ("/Us" + "ers/someone/Desktop/github_projects/x/workshop/starter/.venv/lib/python3.12/site-packages/"
+            "google/adk/features/_feature_decorator.py:72: UserWarning:")
+    out = mo.mask(warn, pairs)
+    expect("macOS home folder in a warning line is masked", out.startswith("~/Desktop/") and "someone" not in out)
+    expect("Linux home folder is masked", mo.mask("File /home/dev1/app/x.py", pairs) == "File ~/app/x.py")
+    expect("paths that only contain 'Users' or 'home' elsewhere are untouched",
+           mo.mask("see docs/home/README and /var/Users-guide", pairs) == "see docs/home/README and /var/Users-guide")
+    expect("existing masks still apply (bucket, Cloud Run URL, signed URL)",
+           mo.mask("gs://test-bucket-images/a.png https://designer-ayyp4knn3a-uc.a.run.app "
+                   "https://storage.googleapis.com/b/a.png?X-Goog-Signature=abc&x=1", pairs)
+           == "gs://<GCS_IMAGES_BUCKET>/a.png https://designer.<cloud-run-host> "
+              "https://storage.googleapis.com/b/a.png?<signed-url-params-redacted>")
+
+
 # ------------------------------------------------------------ get_image_links paths from the Designer's output
 
 
@@ -871,6 +897,8 @@ async def main() -> int:
     await test_reask()
     print("== A2A auth and wiring")
     await test_auth_and_wiring()
+    print("== output masking")
+    test_masking()
     print("== get_image_links paths")
     test_image_link_paths()
     print("== scripted revision-loop demo")

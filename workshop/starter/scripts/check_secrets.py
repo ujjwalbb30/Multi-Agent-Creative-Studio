@@ -31,6 +31,8 @@ MARKERS = {
     "notion legacy secret": re.compile(rb"secret" + rb"_[A-Za-z0-9]{20,}"),
     "bearer header with token": re.compile(rb"Bear" + rb"er [A-Za-z0-9_.\-]{20,}"),
     "signed URL signature": re.compile(rb"X-Goog-" + rb"Signature=[0-9a-f]{20,}"),
+    "agent engine id": re.compile(rb"reasoning" + rb"Engines/[0-9]{6,}"),
+    "local home folder": re.compile(rb"/Us" + rb"ers/[A-Za-z0-9._-]+/"),
 }
 VALUE_VARS = ("NOTION_TOKEN", "NOTION_PROJECT_DATABASE_ID", "NOTION_TASKS_DATABASE_ID",
               "GOOGLE_CLOUD_PROJECT", "GOOGLE_CLOUD_PROJECT_NUMBER", "GCS_IMAGES_BUCKET")
