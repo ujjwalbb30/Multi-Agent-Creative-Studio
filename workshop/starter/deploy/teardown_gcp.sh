@@ -40,6 +40,7 @@ REGION="${CLOUD_RUN_REGION:-${GCP_REGION:-${LOCATION:-us-central1}}}"
 IMAGES_BUCKET="${GCS_IMAGES_BUCKET:-${PROJECT_ID}-campaign-images}"
 SERVICE_ACCOUNTS="cs-brand-strategist cs-copywriter cs-designer cs-critic cs-project-manager cs-creative-director cs-builder"
 AGENT_ENGINE_RESOURCE_NAME="${AGENT_ENGINE_RESOURCE_NAME:-}"
+STARTER_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 
 echo -e "${RED}=== AI Creative Studio — GCP Teardown ===${NC}\n"
 
@@ -105,16 +106,19 @@ echo -e "\n${YELLOW}Deleting Agent Engine...${NC}"
 if [ -z "$AGENT_ENGINE_RESOURCE_NAME" ]; then
     echo -e "  ${YELLOW}AGENT_ENGINE_RESOURCE_NAME not set — skipping Agent Engine deletion${NC}"
 else
-    python3 - <<PYEOF
+    # The project's environment (uv) has vertexai; the system python3 may not, which made this
+    # step skip silently. Pass the project and region explicitly (they are not exported above).
+    TEARDOWN_PROJECT="$PROJECT_ID" TEARDOWN_REGION="$REGION" \
+    uv run --project "$STARTER_DIR" python - <<'PYEOF'
 import os, sys
 try:
     import vertexai
 except ImportError:
-    print("  vertexai not installed — skipping Agent Engine deletion")
-    sys.exit(0)
+    print("  vertexai not installed — Agent Engine NOT deleted; delete it manually")
+    sys.exit(1)
 
-project  = os.environ.get("GCP_PROJECT_ID") or os.environ.get("PROJECT_ID", "")
-location = os.environ.get("GCP_REGION") or os.environ.get("LOCATION", "us-central1")
+project  = os.environ.get("TEARDOWN_PROJECT", "")
+location = os.environ.get("TEARDOWN_REGION", "us-central1")
 resource = os.environ.get("AGENT_ENGINE_RESOURCE_NAME", "")
 
 if not resource:
