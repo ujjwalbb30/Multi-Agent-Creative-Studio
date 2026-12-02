@@ -11,7 +11,7 @@ Generated with `workshop/starter/scripts/verify_m6.py`. Bucket, project ID and p
 | [deployed_strong](deployed_strong.md): Designer reply in code, image rules in every prompt, summary sections, serviceUsageConsumer | 12/12 | 374 s | 3 | 9/8 APPROVED | 0 | called; Notion project + 10 tasks | `4e12ba0` + grant |
 | deployed_borderline | not run (step 2) | | | | | | |
 
-Campaign runs used: 7 of 7 counted, 10 of 11 attempts (403 and stopped-before-Designer runs are logged but not counted). M6 images: 26 of 36 (budget raised from 24 to 30, then 36; stop and report at 33). M6 images used: 3 of 24 (stop and report at 18). Full history: [run_log.json](run_log.json).
+Campaign runs used: 8 of 8 counted, 11 of 11 attempts (403 and stopped-before-Designer runs are logged but not counted). M6 images: 32 of 36 (budget raised from 24 to 30, then 36; stop and report at 33). M6 images used: 3 of 24 (stop and report at 18). Full history: [run_log.json](run_log.json).
 
 ## Notes
 
@@ -194,3 +194,11 @@ blocked a Copywriter call after the approval (intended). No more campaigns are r
 
 **All M6 runs with their real status: [runs_index.md](runs_index.md).** Revision evidence: attempt 4
 (live) plus the offline gate tests and the scripted [demo_revision_loop.md](demo_revision_loop.md).
+
+**deployed_borderline_visual_count (attempt 11, the recorded demo): the revision loop fired live.**
+([evidence](deployed_borderline_visual_count_attempt11.md), [console](deployed_borderline_visual_count_attempt11.console.txt),
+[Cloud Logging report](deployed_borderline_visual_count_attempt11.cloud_logs.json)). Round 1: POSTS 6 and VISUALS 6
+NEEDS_REVISION (urgency wording "now"; a vertical bar breaking the seamless background in one image);
+Copywriter and Designer revised; round 2: 10 / 10 APPROVED; PM and Notion ran. All three links correct.
+384.1 s, 6 images, 0 secret findings in the logs. The Critic approved a malformed hashtag
+(`#intentional living`). No more campaigns are run in M6.

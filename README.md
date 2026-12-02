@@ -437,7 +437,9 @@ of the same request succeeded, so it is intermittent.
 - It approved banned-tone wording before it was given concrete examples ("Secure a spot in our
   founding cohort today") and still approved milder wording after ("Spaces are open").
 - It gave VISUALS 10/10 to a set where one image was lit from the right although the brief required
-  daylight from the left, and wrote that all images met that rule. Object count, colours and
+  daylight from the left, and wrote that all images met that rule.
+- It approved POSTS 10/10 with a malformed hashtag, `#intentional living` (the space splits it into
+  `#intentional` plus the word "living"). Object count, colours and
   background were judged correctly in the same run.
 What helps: the gate sends the Critic the brief and the exact captions verbatim, brief visual rules
 go word for word into the image review and cap a broken image at 6, and `scripts/verify_m6.py` runs
