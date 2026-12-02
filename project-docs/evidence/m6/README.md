@@ -209,3 +209,28 @@ Engine list and the Notion pages. Two items come from the CLI instead (read-only
 [cloud_run_iam_policies.md](cloud_run_iam_policies.md) (each service grants `roles/run.invoker` only to
 `cs-creative-director`; no public access) and [agent_engine_summary.md](agent_engine_summary.md)
 (engine name masked, region, creation date, service account, environment variable names without values).
+
+**Screenshot captions** (taken by the author before teardown; checked for leaks: project ID or number,
+bucket, Cloud Run URLs, emails, Notion workspace or page URLs, image-link query strings, and file metadata):
+- [Agent Engine list](screenshots/m6-full-run-agent-engine-name-region-date.png): the deployed "Creative
+  Director" on Agent Runtime: framework google-adk, region us-central1, created Nov 29, 2026, telemetry
+  enabled. Resource name, identity and account avatar redacted.
+- [Critic service, Security tab](screenshots/m6-full-run-critic-service-security-tab.png): "Require
+  authentication" with IAM, no public access, Google-managed encryption, and its own service account
+  ("Creative Studio critic"). Service URL and account avatar redacted.
+- [Notion projects](screenshots/m6-full-run-notion-projects.png): the campaign project "Kiln & Tide: Winter
+  Collection Launch" created by the Project Manager (Planning, December 2 -> 16, 2026, priority High).
+- [Notion project details](screenshots/m6-full-run-notion-project-details.png): the same project with its
+  summary and the 10 linked tasks, one per specialist role, with dates and priorities; earlier M6 test
+  projects are visible in the list on the left.
+- [Notion tasks](screenshots/m6-full-run-notion-tasks.png): the 10 tasks grouped under the project
+  (1 of 10 complete: the kickoff task).
+
+- [Cloud Run services](screenshots/m6-full-run-five-services-with-green-status-and-require-authentication-column.png):
+  the five specialists, all green, region us-central1, every one "Require authentication". The
+  "Deployed by" column is redacted.
+- [Demo run, terminal 1](screenshots/m6-full-run-console-output-1.png) and
+  [terminal 2](screenshots/m6-full-run-console-output-2.png): attempt 11 through `verify_m6.py` and
+  `mask_output.py`: the call order including the Copywriter and Designer revisions, then the masked final
+  summary with the five sections, signed image links reduced to `?<signed-url-params-redacted>`, and the
+  totals. The window title and the local home path are redacted.
