@@ -8,11 +8,15 @@
 [![Built with Google ADK](https://img.shields.io/badge/built%20with-Google%20ADK-4285F4?logo=google&logoColor=white)](https://google.github.io/adk-docs/)
 [![Protocols: A2A + MCP](https://img.shields.io/badge/protocols-A2A%20%2B%20MCP-5f6368.svg)](https://github.com/a2aproject)
 
-> Build status / test coverage badges are intentionally omitted: this repository ships a pre-built static codelab and a teaching scaffold, so it has no CI pipeline or automated test suite (see [Intentionally not included](#intentionally-not-included)).
+> Build status / test coverage badges are intentionally omitted: this repository ships a pre-built static codelab and a teaching scaffold, so it has no CI pipeline; the offline test suites in `workshop/starter/scripts/test_m*_offline.py` run locally (see [Intentionally not included](#intentionally-not-included)).
 
 AI Creative Studio is a hands-on codelab and starter kit for building a **distributed, multimodal, multi-agent system**. You type one campaign idea, and six specialized agents collaborate over the network to return audience research, three caption variations, real generated images, a quality review, and a full project timeline. It is written for engineers who want to learn the modern Google agent stack by building a working system, not by reading slides.
 
 The published codelab is live at **https://ani-in.github.io/Multi-Agent-Creative-Studio/**.
+
+**Project story and reading guide:** [project-docs/README.md](project-docs/README.md): milestones, incidents, decisions, rubric map and evidence.
+
+**Architecture at a glance:** see the [architecture diagram](#architecture): the orchestrator on Agent Engine, five specialists on IAM-only Cloud Run over authenticated A2A, the Critic's verdict gate with a 2-round revision cap, and Vertex AI, Cloud Storage and Notion (MCP).
 
 ## Table of Contents
 
@@ -31,6 +35,9 @@ The published codelab is live at **https://ani-in.github.io/Multi-Agent-Creative
 - [Code Walkthrough](#code-walkthrough)
 - [Sample Data and Things to Try](#sample-data-and-things-to-try)
 - [Customization](#customization)
+- [Cost Notes](#cost-notes)
+- [Known Limitations](#known-limitations)
+- [Future Work](#future-work)
 - [Troubleshooting](#troubleshooting)
 - [Project Structure](#project-structure)
 - [Security Notes](#security-notes)
@@ -109,14 +116,19 @@ This is a learning project first. It is for engineers and technical builders who
 
 This repository is deliberately a teaching scaffold, not a turnkey product. By design it does **not** ship:
 
-- A finished, runnable agent implementation. The files in `workshop/starter/agents/` contain guided `# TODO` markers; the deploy scripts and infrastructure are complete, but the agent logic is what you write by following the codelab.
-- A CI pipeline or automated test suite (hence no build or coverage badges).
+- A CI pipeline (hence no build or coverage badges). Offline test suites and deploy dry-runs run locally; see Installation.
 - A web frontend of its own. You interact through ADK's dev UI, the deployed Agent Engine, or `run_campaign.py`.
 - A persistence layer beyond Cloud Storage for images and optional Notion for tasks.
 
 ## Demo and Screenshots
 
-A full campaign generated end-to-end in the ADK dev UI:
+**Demo video:** [a full campaign on the deployed system, including a live revision loop](https://drive.google.com/file/d/1HreuwRRlhBezpLT6igLphpJiRVh9YPft/view?usp=sharing).
+The call timeline of that run (seconds from the start; `->` is a call, `<-` its result) shows the
+Critic's first review, the Copywriter and Designer revisions, the second review and then the Project Manager:
+
+![Demo run call timeline](project-docs/demo_timestamps.jpg)
+
+The workshop's original demo recordings follow. A full campaign generated end-to-end in the ADK dev UI:
 
 ![Full campaign running in the ADK web UI](workshop/diagrams/adkweb-fullcampain.gif)
 
@@ -147,22 +159,59 @@ Output (one run):
 
 Six agents collaborate. Five specialists run as independent A2A services on Cloud Run; the Creative Director orchestrator runs on Vertex AI Agent Engine and calls each specialist as a remote tool.
 
-**High-level pipeline (and the Critic revision loop):**
+**High-level architecture (hosting, authenticated A2A, the Critic's verdict gate and external services):**
 
 ```mermaid
 flowchart TD
-    U(["User brief: one campaign idea"]) --> CD{{"Creative Director (orchestrator)"}}
-    CD --> BS["Brand Strategist<br/>audience and competitor research"]
-    BS --> CW["Copywriter<br/>3 caption variations (uses an ADK Skill)"]
-    CW --> DS["Designer<br/>visual concepts plus Gemini image to GCS"]
-    DS --> CR{"Critic<br/>review copy and visuals"}
-    CR -->|NEEDS_REVISION| RV["Revise: re-run<br/>Copywriter / Designer with feedback"]
-    RV --> CR
-    CR -->|APPROVED| PM["Project Manager<br/>timeline, tasks, optional Notion via MCP"]
-    PM --> OUT(["Complete Instagram campaign"])
+    U(["User: one campaign brief"]) --> CD
+
+    subgraph AE["Vertex AI Agent Engine"]
+        CD{{"Creative Director (orchestrator)<br/>campaign gate: call order, verdict, round cap"}}
+    end
+
+    subgraph CRUN["Cloud Run: IAM-only services, one service account each"]
+        BS["Brand Strategist<br/>research with Google Search"]
+        CW["Copywriter<br/>3 captions with an ADK Skill"]
+        DS["Designer<br/>one image per caption"]
+        CR["Critic<br/>POSTS and VISUALS verdict"]
+        PM["Project Manager<br/>timeline and tasks"]
+    end
+
+    CD -- "A2A + Google ID token" --> BS
+    CD -- "A2A + Google ID token" --> CW
+    CD -- "A2A + Google ID token" --> DS
+    CD -- "A2A + Google ID token" --> CR
+    CR --> V{"Critic's verdict"}
+    V -- "NEEDS_REVISION, rounds left" --> REV["Revise the Copywriter and/or the Designer<br/>with the Critic's feedback, then review again"]
+    REV --> CR
+    V -- "NEEDS_REVISION, cap of 2 rounds reached" --> NA(["NOT APPROVED<br/>Project Manager not called"])
+    V -- "APPROVED for the current captions and images" --> SEND["Send to the Project Manager"]
+    SEND -- "A2A + Google ID token" --> PM
+    PM --> OUT(["Campaign: research, captions, images,<br/>review and timeline"])
+
+    subgraph EXT["External services"]
+        VT["Vertex AI Gemini<br/>text model"]
+        VI["Vertex AI Gemini<br/>image model"]
+        GCS[("Cloud Storage<br/>generated images")]
+        NO["Notion<br/>projects and tasks"]
+    end
+
+    DS -- "generate_image tool" --> VI
+    DS -- "upload, return gs:// URI" --> GCS
+    CR -- "review_image reads gs:// URI" --> GCS
+    PM -- "MCP" --> NO
+    AE -. "all agents use the text model" .-> VT
+    CRUN -.-> VT
 ```
 
-**One key operation over A2A (request, response, and the revision loop):**
+The same architecture rendered with [Archify](https://github.com/tt-a1i/archify) from a generic
+description (no project identifiers). The gate conditions sit on the links: revisions at most 2 rounds,
+the Project Manager only if APPROVED, otherwise NOT APPROVED back to the user. Interactive version:
+[`project-docs/architecture/creative-studio-architecture.html`](project-docs/architecture/creative-studio-architecture.html).
+
+![Architecture rendered with Archify](project-docs/architecture/creative-studio-architecture.png)
+
+**One campaign over A2A (request, response, and the revision loop with its cap):**
 
 ```mermaid
 sequenceDiagram
@@ -175,28 +224,41 @@ sequenceDiagram
     participant PM as Project Manager
 
     User->>CD: Campaign brief
-    CD->>BS: A2A: research audience and trends
-    BS-->>CD: Insights
-    CD->>CW: A2A: write 3 captions (ADK Skill)
-    CW-->>CD: Posts
-    CD->>DS: A2A: generate visuals
-    DS-->>CD: Image URIs (GCS)
-    CD->>CR: A2A: review copy and visuals
-    CR-->>CD: Score (APPROVED / NEEDS_REVISION)
-    opt If NEEDS_REVISION
-        CD->>CW: A2A: revise posts with feedback
-        CW-->>CD: Revised posts
-        CD->>CR: A2A: re-review
-        CR-->>CD: APPROVED
+    Note over CD,PM: Every call below is A2A with a Google ID token to an IAM-only Cloud Run service
+    CD->>BS: Research audience, competitors and trends
+    BS-->>CD: Research
+    CD->>CW: Write 3 captions (brief appended verbatim)
+    CW-->>CD: Captions
+    CD->>DS: Create one image per caption
+    DS-->>CD: One gs:// URI per concept
+    CD->>CR: Review the exact captions and the current images
+    CR-->>CD: Verdict for POSTS and VISUALS
+    loop At most 2 revision rounds, while the verdict is NEEDS_REVISION
+        opt POSTS need revision
+            CD->>CW: Revise with the Critic's feedback
+            CW-->>CD: Revised captions
+        end
+        opt VISUALS need revision
+            CD->>DS: Revise with the Critic's feedback
+            DS-->>CD: New gs:// URIs
+        end
+        CD->>CR: Review the revised work
+        CR-->>CD: Verdict
     end
-    CD->>PM: A2A: build timeline (optional Notion via MCP)
-    PM-->>CD: Campaign plan
-    CD-->>User: Complete Instagram campaign
+    alt APPROVED for the current captions and images
+        CD->>PM: Build the timeline (Notion via MCP)
+        PM-->>CD: Timeline
+        CD-->>User: Complete campaign
+    else Still NEEDS_REVISION after 2 rounds
+        CD-->>User: NOT APPROVED with the last verdict, Project Manager not called
+    end
 ```
 
-A detailed infrastructure diagram (Cloud Run, Agent Engine, Cloud Storage, Secret Manager, Google Search, and the Notion MCP server) is included as an image:
+The infrastructure diagram below is the **original workshop reference** from the upstream codelab. It
+predates this project's changes: it shows unauthenticated A2A links and no verdict gate or round cap.
+The two Mermaid diagrams above describe the current design.
 
-![System architecture](workshop/diagrams/ai-creative-studio-architecture.svg)
+![Original workshop architecture](workshop/diagrams/ai-creative-studio-architecture.svg)
 
 There is no separate `docs/architecture.md`; the diagrams above and the [Code Walkthrough](#code-walkthrough) are the architecture reference.
 
@@ -246,6 +308,11 @@ cp .env.example .env
 
 # Authenticate gcloud for Application Default Credentials
 gcloud auth application-default login
+
+# Check the setup offline (no cloud calls): unit tests and deploy dry-runs
+uv run python scripts/test_m6_offline.py
+uv run python deploy/deploy_all_specialists.py --dry-run
+uv run python deploy/deploy_orchestrator.py --action deploy --dry-run
 
 # Run the agents in ADK's dev UI
 uv run adk web agents --allow_origins='*'
@@ -304,8 +371,8 @@ At deploy time the three `NOTION_*` values are written to **Secret Manager** as 
 
 | Knob | Where to change it |
 |---|---|
-| Text model for all agents | `GEMINI_MODEL` in `.env` (code fallback is `gemini-2.5-flash` in each `agent.py`) |
-| Image model | `GEMINI_IMAGE_MODEL` in `.env`; default `gemini-3.1-flash-image` at `designer/image_gen_tool.py:L39` |
+| Text model for all agents | `GEMINI_MODEL` in `.env` (required: there is no code fallback; agents fail at start without it) |
+| Image model | `GEMINI_IMAGE_MODEL` in `.env` (required: the Designer's tool returns an error without it) |
 | Retry attempts and backoff | `agents/<specialist>/retry.py` (`attempts=3`); `agents/creative_director/retry.py` (`attempts=5`) |
 | Orchestrator generation limits | inline `GenerateContentConfig` at `creative_director/agent.py:L73-L81` (`max_output_tokens`, `temperature`, `timeout`) |
 | Revision-loop behavior | the orchestrator instruction `SYSTEM_INSTRUCTION_TEMPLATE` at `creative_director/prompt.py:L7-L543` |
@@ -332,13 +399,13 @@ cd Multi-Agent-Creative-Studio/workshop/starter
 
 # 1) Deploy the 5 specialists to Cloud Run (sequential, to respect Cloud Build quota).
 #    Writes the *_AGENT_URL values back into .env.
-python3 deploy/deploy_all_specialists.py
+uv run python deploy/deploy_all_specialists.py
 
 # 2) Deploy the Creative Director orchestrator to Vertex AI Agent Engine.
 #    Writes AGENT_ENGINE_ID and AGENT_ENGINE_RESOURCE_NAME back into .env.
-python3 deploy/deploy_orchestrator.py --action deploy
+uv run python deploy/deploy_orchestrator.py --action deploy
 #    Or do both in one shot:
-python3 deploy/deploy_orchestrator.py --action deploy --auto-deploy-specialists
+uv run python deploy/deploy_orchestrator.py --action deploy --auto-deploy-specialists
 
 # 3) Run an end-to-end campaign against the deployed orchestrator.
 uv run run_campaign.py
@@ -359,18 +426,18 @@ This repository is the starter for a guided codelab. The recommended path:
 3. **Build the agents.** Each `agents/<name>/agent.py` has numbered `# TODO` comments. Fill them in as the codelab directs: write the Brand Strategist instruction and add `google_search`; load the `instagram-copywriting` Skill into the Copywriter; implement the Designer's image-generation tool body; implement the Critic's image review; write the Project Manager instruction and optional Notion MCP toolset; and wire the Creative Director's remote A2A agents.
 4. **Run a specialist locally** to check it: `uv run adk web agents --allow_origins='*'`.
 5. **Deploy.** Run the two deploy scripts (see [Running the App](#running-the-app)).
-6. **Generate a campaign.** `uv run run_campaign.py`, or `python3 deploy/deploy_orchestrator.py --action test`.
+6. **Generate a campaign.** `uv run run_campaign.py`, or `uv run python deploy/deploy_orchestrator.py --action test`.
 7. **(Optional) Inspect A2A.** Run `bash workshop/setup_inspector.sh` to set up the A2A Inspector and view each deployed agent's card.
 
 ## Code Walkthrough
 
 All paths below are relative to `workshop/starter/`. Line ranges match the current code.
 
-**Specialist agents (`agents/<name>/agent.py`).** Each specialist is an ADK `Agent` exported as `root_agent`, defaulting to the `GEMINI_MODEL` env value (code fallback `gemini-2.5-flash`), and ending with an A2A server bootstrap in its `__main__` block.
+**Specialist agents (`agents/<name>/agent.py`).** Each specialist is an ADK `Agent` exported as `root_agent`, using the `GEMINI_MODEL` env value (required, no code fallback), and ending with an A2A server bootstrap in its `__main__` block.
 
 - **Brand Strategist** (`brand_strategist/agent.py`, 69 lines): research-only agent; `root_agent` at `agent.py:L42-L49`, intended to use the `google_search` tool. A2A bootstrap at `agent.py:L54-L69`.
 - **Copywriter** (`copywriter/agent.py`, 67 lines): writes three caption variations; system instruction at `agent.py:L24-L35`, `root_agent` at `agent.py:L37-L44`. It loads the `instagram-copywriting` Skill as a `SkillToolset`.
-- **Designer** (`designer/agent.py`, 86 lines): system instruction at `agent.py:L18-L51`; registers `FunctionTool(func=generate_image)`. The tool itself, `generate_image`, is at `designer/image_gen_tool.py:L11-L101` and calls the image model (default `gemini-3.1-flash-image`, `image_gen_tool.py:L39`), then uploads to GCS and returns a `gcs_uri`.
+- **Designer** (`designer/agent.py`, 86 lines): system instruction at `agent.py:L18-L51`; registers `FunctionTool(func=generate_image)`. The tool itself, `generate_image`, is at `designer/image_gen_tool.py:L11-L101` and calls the image model named in `GEMINI_IMAGE_MODEL`, then uploads to GCS and returns a `gcs_uri`.
 - **Critic** (`critic/agent.py`, 115 lines): system instruction at `agent.py:L18-L77` defines the 1 to 10 rubric and the parseable `POSTS / VISUALS / OVERALL` output; registers `FunctionTool(func=review_image)`. The reviewer, `review_image`, is at `critic/image_review_tool.py:L31-L99` and uses Gemini with a forced structured-JSON response (pydantic models at `image_review_tool.py:L10-L28`).
 - **Project Manager** (`project_manager/agent.py`, 185 lines): built by `create_project_manager_agent()` (`agent.py:L120-L163`), which chooses a no-Notion branch or a Notion-MCP branch. The `after_tool_callback` `handle_notion_error` (`agent.py:L20-L57`) rewrites Notion 400/404 errors into recovery hints. Instruction builder `get_system_instruction` is at `agent.py:L60-L117`.
 
@@ -398,7 +465,7 @@ Reference material the Copywriter draws on lives in `agents/copywriter/skills/in
 
 | You want to | Change |
 |---|---|
-| Use a different text or image model | `GEMINI_MODEL` / `GEMINI_IMAGE_MODEL` in `.env` (image default at `designer/image_gen_tool.py:L39`) |
+| Use a different text or image model | `GEMINI_MODEL` / `GEMINI_IMAGE_MODEL` in `.env` (both required) |
 | Change how many caption variations are produced or their tone | `agents/copywriter/skills/instagram-copywriting/SKILL.md` |
 | Tune the revision loop (limits, when to re-run whom) | `agents/creative_director/prompt.py:L7-L543` |
 | Adjust the Critic's scoring rubric or output format | `agents/critic/agent.py:L18-L77` |
@@ -406,6 +473,82 @@ Reference material the Copywriter draws on lives in `agents/copywriter/skills/in
 | Change retry attempts / backoff | `agents/<specialist>/retry.py` and `agents/creative_director/retry.py` |
 | Resize Cloud Run instances (memory, CPU, scaling) | `deploy/deploy_all_specialists.py:L183-L291` |
 | Add or remove a specialist | register a new `agent.py` plus Dockerfile, add it to the agents list in `deploy/deploy_all_specialists.py:L32-L58`, and wire its `*_AGENT_URL` into the orchestrator |
+
+## Cost Notes
+
+Measured usage only; no prices are given here, check current Google Cloud pricing for your region.
+
+- **Images per campaign:** 3 when the first review approves (one per caption); each revision round
+  that reaches the Designer adds up to 3 more. The gate caps a campaign at 9 images (1 + 2 rounds).
+  Measured: 3 images in each first-pass approval, 7 in a run with two Designer revisions, 6 in the
+  demo run with one revision ([M6 runs index](project-docs/evidence/m6/runs_index.md)).
+- **Text-model calls per campaign:** 35 calls to the text model and 6 to the image model in the
+  measured demo run with one revision round (all agents together, from Vertex AI's model invocation
+  metric; [Cloud Logging report](project-docs/evidence/m6/deployed_borderline_visual_count_attempt11.cloud_logs.json)).
+  The orchestrator also caps its own model calls per request (`MAX_ORCHESTRATOR_LLM_CALLS`, default 60).
+- **Budgets used while building** (recorded in each milestone's evidence): M2 19 agent runs; M3 5 of 10
+  images; M4 11 Critic runs and 6 of 10 images in total; M5 6 of 8 Project Manager runs; M6 8 of 8
+  counted campaigns, 11 of 11 attempts and 32 of 36 images.
+- **Always-on cost:** the orchestrator on Vertex AI Agent Engine is billed while it is deployed, even
+  when idle. The Cloud Run specialists are deployed with `--min-instances=0` and scale to zero when
+  idle. Generated images stay in Cloud Storage until deleted. Run the teardown (see
+  [Running the App](#running-the-app)) when you are done.
+
+## Known Limitations
+
+**Brand Strategist grounding is unreliable.** In M6 measurements the Strategist's answer was not
+grounded in Google Search results in roughly 60% of calls (5 of 8 ungrounded in a Cloud Run vs.
+local comparison; about the same on Cloud Run and locally, so it is not a deployment problem).
+When it is ungrounded it made no search at all and says "No reliable ... data". The Strategist
+detects this itself and appends a warning ("No Google Search results were used").
+See `project-docs/evidence/m6/strategist_grounding.md`.
+
+**The Strategist's model call can end with `TOO_MANY_TOOL_CALLS`.** Seen once in M6: Google Search
+grounding made too many tool calls in one turn and the model returned no answer. Over A2A the
+orchestrator then receives ADK's default error text, "An error occurred during processing". A replay
+of the same request succeeded, so it is intermittent.
+
+**What the orchestrator does about both** (`agents/creative_director/campaign_gate.py`):
+
+| Strategist reply | Orchestrator behaviour |
+|---|---|
+| Ungrounded (warning present) | Re-asked with an explicit instruction to search first; up to 2 re-asks |
+| Still ungrounded after the re-asks | Campaign continues; research marked "research unverified" in the summary |
+| Error reply (A2A default error text, empty, or "Research failed (...)") | Re-asked once; this uses one of the 2 re-asks, so at most 3 Strategist calls |
+| Error again after that re-ask | Campaign stops with "research failed"; the gate blocks the Copywriter |
+
+**The Critic is a model judging against rules, not a rule checker.** Known misses in M6:
+- It estimates caption character counts (in one check it said ~670/~600/~550 for captions of
+  642/623/680 characters), so a caption only slightly over a length limit may pass.
+- It approved banned-tone wording before it was given concrete examples ("Secure a spot in our
+  founding cohort today") and still approved milder wording after ("Spaces are open").
+- It gave VISUALS 10/10 to a set where one image was lit from the right although the brief required
+  daylight from the left, and wrote that all images met that rule.
+- It approved POSTS 10/10 with a malformed hashtag, `#intentional living` (the space splits it into
+  `#intentional` plus the word "living"). Object count, colours and
+  background were judged correctly in the same run.
+What helps: the gate sends the Critic the brief and the exact captions verbatim, brief visual rules
+go word for word into the image review and cap a broken image at 6, and `scripts/verify_m6.py` runs
+an informational code checker for the format rules it can measure (length, date, hashtags, phrases).
+
+**Strategist reliability, in short:** about 60% of Strategist answers are ungrounded and
+`TOO_MANY_TOOL_CALLS` happens intermittently; see the table above for how the orchestrator re-asks,
+continues with "research unverified", or stops with "research failed".
+
+**Image links** written to Notion are signed URLs that expire after one hour. The orchestrator's gate
+fills `get_image_links` with the Designer's recorded `gs://` paths (in M6 the model once dropped the
+`campaign-images/` folder from a path, which produced a link to no object).
+
+## Future Work
+
+- **Targeted image revisions.** When the Critic flags one image, the Designer still regenerates all
+  three (seen in M6: one flagged image, six images generated). Pass the flagged concept names to the
+  Designer and regenerate only those, keeping the approved images.
+- **Rule checks in code where rules are measurable.** Caption length, required dates, hashtag counts,
+  banned phrases and malformed hashtags can be checked in code and fed to the Critic as facts; the
+  informational checker in `scripts/verify_m6.py` is a starting point.
+- **Strategist grounding.** Reduce the ungrounded rate (about 60%) and `TOO_MANY_TOOL_CALLS`, e.g. by
+  fewer, broader searches per call or a dedicated search tool.
 
 ## Troubleshooting
 

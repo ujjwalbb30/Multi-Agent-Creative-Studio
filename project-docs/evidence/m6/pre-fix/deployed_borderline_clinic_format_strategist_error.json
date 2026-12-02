@@ -1,0 +1,119 @@
+{
+  "outputs": [
+    {
+      "agent": "brand_strategist",
+      "chars": 35,
+      "text": "An error occurred during processing",
+      "gcs_uris": [],
+      "order": 0
+    }
+  ],
+  "reasks": [],
+  "rounds_used": 0,
+  "pm_gate_at_end": [
+    false,
+    "no Critic verdict yet; the Critic must review the campaign first"
+  ],
+  "llm_calls": 2,
+  "duration_s": 60.7,
+  "since": "2026-12-01T03:35:53.291043+00:00",
+  "final_text": "\u274c Error in Brand Strategist: An error occurred during processing.\n\nCannot proceed with the copywriting or design steps without the foundational market research and audience insights.\n\nWould you like me to retry the Brand Strategist or should we adjust the research request?\nThe following sections were assembled from the specialists' outputs:\n\n## Research\nAn error occurred during processing\n\n## Captions\nNot run.\n\n## Visuals\nNot run.\n\n## Critic Review\nNot run.\n\n## Timeline\nNo timeline: the campaign was not approved, so the Project Manager was not called.",
+  "timeline": [
+    {
+      "t": 4.3,
+      "event": "call",
+      "tool": "brand_strategist"
+    },
+    {
+      "t": 57.8,
+      "event": "result",
+      "tool": "brand_strategist",
+      "chars": 49,
+      "blocked": false
+    }
+  ],
+  "events": 4,
+  "max_gap_s": 53.5,
+  "first_event_s": 4.3,
+  "stream_error": "",
+  "leaks": [],
+  "images": [],
+  "exit_code": 0,
+  "error_tail": "",
+  "image_copies": [],
+  "caption_rules": [],
+  "checks": [
+    {
+      "check": "captured output has no Notion token, bearer header or Notion IDs",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "pipeline order: Strategist -> Copywriter -> Designer -> Critic",
+      "ok": false,
+      "detail": "['brand_strategist']"
+    },
+    {
+      "check": "every Critic verdict parsed by the contract",
+      "ok": false,
+      "detail": "0 verdicts"
+    },
+    {
+      "check": "revision rounds within the cap (2)",
+      "ok": true,
+      "detail": "0 used"
+    },
+    {
+      "check": "PM ran only with an approving verdict for the current work",
+      "ok": true,
+      "detail": "PM outputs: 0"
+    },
+    {
+      "check": "ends approved with a timeline, or stops clearly as not approved",
+      "ok": true,
+      "detail": "approved=False, PM=0"
+    },
+    {
+      "check": "images generated and present in the bucket",
+      "ok": false,
+      "detail": "0 images"
+    },
+    {
+      "check": "at most 9 images in this campaign",
+      "ok": true,
+      "detail": "0"
+    },
+    {
+      "check": "final response has the five sections (## Research, Captions, Visuals, Critic Review, Timeline)",
+      "ok": true,
+      "detail": "missing: []"
+    },
+    {
+      "check": "gate blocks (informational)",
+      "ok": true,
+      "detail": "0 blocked calls"
+    },
+    {
+      "check": "format rules per Copywriter version, checked in code (informational: did the Critic catch what the code catches?)",
+      "ok": true,
+      "detail": "no Copywriter output"
+    },
+    {
+      "check": "revision loop fired (informational: the purpose of the borderline brief)",
+      "ok": true,
+      "detail": "0 revision rounds; verdicts []"
+    },
+    {
+      "check": "stream completed without error",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "duration and streaming vs Agent Engine's request limit (informational)",
+      "ok": true,
+      "detail": "60.7 s total, 4 events, first event after 4.3 s, longest gap 53.5 s"
+    }
+  ],
+  "ran_at": "2026-11-30T22:35:50",
+  "commit": "7220213"
+}

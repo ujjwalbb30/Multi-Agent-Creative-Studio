@@ -1,0 +1,3 @@
+# Archify work files (receipts, delivery and browser-check records) stay local.
+# Only the generated HTML and the exported PNG are kept in git.
+*.json

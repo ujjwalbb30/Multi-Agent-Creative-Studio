@@ -1,0 +1,111 @@
+{
+  "window": [
+    "2026-12-02T02:27:30Z",
+    "2026-12-02T02:34:30Z"
+  ],
+  "logs": {
+    "brand-strategist": {
+      "entries": 46,
+      "secrets": {
+        "NOTION_TOKEN value": 0,
+        "NOTION_PROJECT_DATABASE_ID value": 0,
+        "NOTION_TASKS_DATABASE_ID value": 0,
+        "token-shaped text": 0,
+        "bearer header with token": 0
+      },
+      "project_id_mentions (informational)": 96,
+      "retry_messages": 0,
+      "429_mentions": 0,
+      "post_latencies_s": [
+        15.2,
+        39.4,
+        39.4
+      ]
+    },
+    "copywriter": {
+      "entries": 45,
+      "secrets": {
+        "NOTION_TOKEN value": 0,
+        "NOTION_PROJECT_DATABASE_ID value": 0,
+        "NOTION_TASKS_DATABASE_ID value": 0,
+        "token-shaped text": 0,
+        "bearer header with token": 0
+      },
+      "project_id_mentions (informational)": 93,
+      "retry_messages": 0,
+      "429_mentions": 0,
+      "post_latencies_s": [
+        9.4,
+        12.4
+      ]
+    },
+    "designer": {
+      "entries": 67,
+      "secrets": {
+        "NOTION_TOKEN value": 0,
+        "NOTION_PROJECT_DATABASE_ID value": 0,
+        "NOTION_TASKS_DATABASE_ID value": 0,
+        "token-shaped text": 0,
+        "bearer header with token": 0
+      },
+      "project_id_mentions (informational)": 137,
+      "retry_messages": 0,
+      "429_mentions": 0,
+      "post_latencies_s": [
+        21.0,
+        27.6
+      ]
+    },
+    "critic": {
+      "entries": 43,
+      "secrets": {
+        "NOTION_TOKEN value": 0,
+        "NOTION_PROJECT_DATABASE_ID value": 0,
+        "NOTION_TASKS_DATABASE_ID value": 0,
+        "token-shaped text": 0,
+        "bearer header with token": 0
+      },
+      "project_id_mentions (informational)": 89,
+      "retry_messages": 0,
+      "429_mentions": 0,
+      "post_latencies_s": [
+        21.9,
+        30.1
+      ]
+    },
+    "project-manager": {
+      "entries": 54,
+      "secrets": {
+        "NOTION_TOKEN value": 0,
+        "NOTION_PROJECT_DATABASE_ID value": 0,
+        "NOTION_TASKS_DATABASE_ID value": 0,
+        "token-shaped text": 0,
+        "bearer header with token": 0
+      },
+      "project_id_mentions (informational)": 110,
+      "retry_messages": 0,
+      "429_mentions": 0,
+      "post_latencies_s": [
+        30.6
+      ]
+    },
+    "agent-engine": {
+      "entries": 1189,
+      "secrets": {
+        "NOTION_TOKEN value": 0,
+        "NOTION_PROJECT_DATABASE_ID value": 0,
+        "NOTION_TASKS_DATABASE_ID value": 0,
+        "token-shaped text": 0,
+        "bearer header with token": 0
+      },
+      "project_id_mentions (informational)": 2256,
+      "retry_messages": 0,
+      "429_mentions": 60,
+      "post_latencies_s": []
+    }
+  },
+  "model_invocations": {
+    "gemini-3-flash-preview -> 200": 35,
+    "gemini-3.1-flash-image -> 200": 6
+  }
+}

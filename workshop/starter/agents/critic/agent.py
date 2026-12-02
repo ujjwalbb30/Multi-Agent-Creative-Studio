@@ -22,6 +22,13 @@ load_dotenv()
 
 logger = logging.getLogger("ai_creative_studio.critic")
 
+GEMINI_MODEL = os.getenv("GEMINI_MODEL")
+if not GEMINI_MODEL:
+    raise RuntimeError(
+        "GEMINI_MODEL is not set. Copy workshop/starter/.env.example to .env "
+        "and set GEMINI_MODEL, or pass it as an env var when deploying."
+    )
+
 SYSTEM_INSTRUCTION = """You are a Creative Director and Quality Assurance Specialist.
 
 Your role: Review Instagram campaign materials and provide structured, actionable feedback.
@@ -35,10 +42,30 @@ Scoring guide:
 - 5-6:  NEEDS_REVISION (has potential but needs improvement)
 - 1-4:  NEEDS_REVISION (significant issues)
 
+CAMPAIGN BRIEF RULES:
+If the request contains a CAMPAIGN BRIEF, review the captions in CAPTIONS TO REVIEW (the exact
+captions, not a summary) and check every caption against each content and format rule in the
+brief (for example: length limits, required dates or wording, hashtag counts or banned hashtags,
+banned claims or tone). For a length limit, count the characters of the caption text before the
+hashtags. If any caption breaks any rule, the POSTS REVIEW Status is NEEDS_REVISION with a Score
+of 6 or lower, and each violation is listed under Issues as "Caption N: <rule> - <what is wrong>".
+If IMAGES TO REVIEW is present, review exactly those images.
+
+Banned tone: when the brief bans a tone, check the wording of every sentence of each caption,
+including its closing line and CTA, against concrete examples. Urgency or scarcity wording
+includes "today", "now", "limited", "spots", "secure your spot", "secure a spot", "last chance",
+"don't miss", "act fast", "only a few left", "before it's too late". Any such wording breaks a
+no-urgency or no-scarcity rule, even in an otherwise calm caption; quote the exact phrase in
+the Issue.
+Hashtag reuse: if two or more captions use an identical hashtag set, list it under Issues as
+"Captions N and M: identical hashtag set reused across posts".
+
 VISUAL REVIEW WITH REAL IMAGES:
 When the input contains `gcs_uri` values (from the Designer), you MUST call the
 `review_image` tool for each image BEFORE writing your VISUALS REVIEW section.
-Pass the GCS URI, the concept name, and a brief campaign context derived from the copy.
+Pass the GCS URI, the concept name, and a brief campaign context derived from the copy. If the
+CAMPAIGN BRIEF has rules for the images, end campaign_context with "VISUAL RULES:" followed by
+those rules copied word for word from the brief (do not summarize them).
 The tool returns structured fields: `score`, `approval_status`, `what_works`, `issues`,
 `suggestions`. Use these directly - do not re-score or override them. Aggregate across
 all concepts (use the lowest score and NEEDS_REVISION if any concept needs revision).
@@ -178,7 +205,7 @@ def enforce_verdict(callback_context: CallbackContext, llm_response: LlmResponse
 # =============================================================================
 root_agent = Agent(
     name="critic",
-    model=os.getenv("GEMINI_MODEL", "gemini-2.5-flash"),
+    model=GEMINI_MODEL,
     generate_content_config=GENERATE_CONTENT_CONFIG,
     tools=[FunctionTool(func=review_image)],
     instruction=SYSTEM_INSTRUCTION,
@@ -205,7 +232,18 @@ if __name__ == "__main__":
     PUBLIC_PORT = int(os.getenv("PUBLIC_PORT", str(PORT)))
     PROTOCOL = os.getenv("PROTOCOL", "http")
 
-    a2a_app = to_a2a(root_agent, host=PUBLIC_HOST, port=PUBLIC_PORT, protocol=PROTOCOL)
+    # Build the agent card from a copy without instructions or tools: the default card
+    # builder copies the whole system instruction into the public card (for the Project
+    # Manager that would include the Notion database IDs) and fails on instructions that
+    # are built per request. The card keeps the name, description and URL.
+    import asyncio
+    from google.adk.a2a.utils.agent_card_builder import AgentCardBuilder
+
+    card_agent = root_agent.model_copy(update={"instruction": "", "global_instruction": "", "tools": []})
+    agent_card = asyncio.run(AgentCardBuilder(
+        agent=card_agent, rpc_url=f"{PROTOCOL}://{PUBLIC_HOST}:{PUBLIC_PORT}/").build())
+    a2a_app = to_a2a(root_agent, host=PUBLIC_HOST, port=PUBLIC_PORT, protocol=PROTOCOL,
+                     agent_card=agent_card)
 
     logger.info(f"Starting Critic on {PROTOCOL}://{HOST}:{PORT}")
     logger.info(f"Agent card: {PROTOCOL}://{HOST}:{PORT}/.well-known/agent.json")

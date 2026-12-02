@@ -1,0 +1,111 @@
+{
+  "outputs": [
+    {
+      "chars": 1237,
+      "gcs_uris": [],
+      "agent": "brand_strategist",
+      "order": 0
+    }
+  ],
+  "reasks": [
+    {
+      "reason": "Your previous answer was not grounded in Google Search results. Search again for each research area before answering.",
+      "agent": "brand_strategist"
+    }
+  ],
+  "rounds_used": 0,
+  "pm_gate_at_end": [
+    false,
+    "no Critic verdict yet; the Critic must review the campaign first"
+  ],
+  "llm_calls": 2,
+  "duration_s": 68.0,
+  "since": "2026-11-30T09:33:19.660608+00:00",
+  "final_text": "\u274c Error in Brand Strategist: The research tool was unable to find specific 2026 data for the Austin coffee market and remote worker trends. \n\nThis prevents us from having the data-driven insights needed for the copywriting and design phases. Would you like me to:\n1. Retry the research with a broader focus (removing the 2026 constraint)?\n2. Provide a general strategy based on known Austin coffee culture?\n3. Skip the research phase and move directly to copywriting based on your original brief?",
+  "timeline": [
+    {
+      "t": 4.8,
+      "event": "call",
+      "tool": "brand_strategist"
+    },
+    {
+      "t": 63.2,
+      "event": "result",
+      "tool": "brand_strategist",
+      "chars": 1278,
+      "blocked": false
+    }
+  ],
+  "events": 3,
+  "max_gap_s": 58.4,
+  "first_event_s": 4.8,
+  "stream_error": "",
+  "leaks": [],
+  "images": [],
+  "exit_code": 0,
+  "error_tail": "",
+  "checks": [
+    {
+      "check": "captured output has no Notion token, bearer header or Notion IDs",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "pipeline order: Strategist -> Copywriter -> Designer -> Critic",
+      "ok": false,
+      "detail": "['brand_strategist']"
+    },
+    {
+      "check": "every Critic verdict parsed by the contract",
+      "ok": false,
+      "detail": "0 verdicts"
+    },
+    {
+      "check": "revision rounds within the cap (2)",
+      "ok": true,
+      "detail": "0 used"
+    },
+    {
+      "check": "PM ran only with an approving verdict for the current work",
+      "ok": true,
+      "detail": "PM outputs: 0"
+    },
+    {
+      "check": "ends approved with a timeline, or stops clearly as not approved",
+      "ok": false,
+      "detail": "approved=False, PM=0"
+    },
+    {
+      "check": "images generated and present in the bucket",
+      "ok": false,
+      "detail": "0 images"
+    },
+    {
+      "check": "at most 9 images in this campaign",
+      "ok": true,
+      "detail": "0"
+    },
+    {
+      "check": "final response presents research, captions, visuals, review and timeline",
+      "ok": false,
+      "detail": ""
+    },
+    {
+      "check": "gate blocks (informational)",
+      "ok": true,
+      "detail": "0 blocked calls"
+    },
+    {
+      "check": "stream completed without error",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "duration and streaming vs Agent Engine's request limit (informational)",
+      "ok": true,
+      "detail": "68.0 s total, 3 events, first event after 4.8 s, longest gap 58.4 s"
+    }
+  ],
+  "ran_at": "2026-11-30T04:33:17",
+  "commit": "fa517ca"
+}

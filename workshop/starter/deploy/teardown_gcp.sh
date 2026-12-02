@@ -34,9 +34,13 @@ if [ -f "$ENV_FILE" ]; then
     set +a
 fi
 
-PROJECT_ID="${GCP_PROJECT_ID:-${PROJECT_ID:-}}"
-REGION="${GCP_REGION:-${LOCATION:-us-central1}}"
+# Same variable names as .env.example (older names kept as fallbacks).
+PROJECT_ID="${GOOGLE_CLOUD_PROJECT:-${GCP_PROJECT_ID:-${PROJECT_ID:-}}}"
+REGION="${CLOUD_RUN_REGION:-${GCP_REGION:-${LOCATION:-us-central1}}}"
+IMAGES_BUCKET="${GCS_IMAGES_BUCKET:-${PROJECT_ID}-campaign-images}"
+SERVICE_ACCOUNTS="cs-brand-strategist cs-copywriter cs-designer cs-critic cs-project-manager cs-creative-director cs-builder"
 AGENT_ENGINE_RESOURCE_NAME="${AGENT_ENGINE_RESOURCE_NAME:-}"
+STARTER_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 
 echo -e "${RED}=== AI Creative Studio — GCP Teardown ===${NC}\n"
 
@@ -60,7 +64,8 @@ fi
 echo -e "${YELLOW}The following resources will be deleted:${NC}"
 echo -e "  Cloud Run services: brand-strategist, copywriter, designer, critic, project-manager"
 echo -e "  Artifact Registry: cloud-run-source-deploy ($REGION)"
-echo -e "  GCS buckets: gs://${PROJECT_ID}-campaign-images, gs://${PROJECT_ID}-agent-staging, gs://run-sources-${PROJECT_ID}-${REGION}"
+echo -e "  GCS buckets: gs://${IMAGES_BUCKET}, gs://${PROJECT_ID}-agent-staging, gs://run-sources-${PROJECT_ID}-${REGION}"
+echo -e "  Service accounts: ${SERVICE_ACCOUNTS}"
 echo -e "  Secret Manager secrets: notion-token, notion-project-db-id, notion-tasks-db-id (if they exist)"
 if [ -n "$AGENT_ENGINE_RESOURCE_NAME" ]; then
     echo -e "  Agent Engine: $AGENT_ENGINE_RESOURCE_NAME"
@@ -101,16 +106,19 @@ echo -e "\n${YELLOW}Deleting Agent Engine...${NC}"
 if [ -z "$AGENT_ENGINE_RESOURCE_NAME" ]; then
     echo -e "  ${YELLOW}AGENT_ENGINE_RESOURCE_NAME not set — skipping Agent Engine deletion${NC}"
 else
-    python3 - <<PYEOF
+    # The project's environment (uv) has vertexai; the system python3 may not, which made this
+    # step skip silently. Pass the project and region explicitly (they are not exported above).
+    TEARDOWN_PROJECT="$PROJECT_ID" TEARDOWN_REGION="$REGION" \
+    uv run --project "$STARTER_DIR" python - <<'PYEOF'
 import os, sys
 try:
     import vertexai
 except ImportError:
-    print("  vertexai not installed — skipping Agent Engine deletion")
-    sys.exit(0)
+    print("  vertexai not installed — Agent Engine NOT deleted; delete it manually")
+    sys.exit(1)
 
-project  = os.environ.get("GCP_PROJECT_ID") or os.environ.get("PROJECT_ID", "")
-location = os.environ.get("GCP_REGION") or os.environ.get("LOCATION", "us-central1")
+project  = os.environ.get("TEARDOWN_PROJECT", "")
+location = os.environ.get("TEARDOWN_REGION", "us-central1")
 resource = os.environ.get("AGENT_ENGINE_RESOURCE_NAME", "")
 
 if not resource:
@@ -146,7 +154,7 @@ fi
 echo -e "\n${YELLOW}Deleting GCS buckets...${NC}"
 
 for BUCKET in \
-    "gs://${PROJECT_ID}-campaign-images" \
+    "gs://${IMAGES_BUCKET}" \
     "gs://${PROJECT_ID}-agent-staging" \
     "gs://run-sources-${PROJECT_ID}-${REGION}"; do
     if gcloud storage buckets describe "$BUCKET" --project="$PROJECT_ID" &>/dev/null; then
@@ -168,6 +176,20 @@ for SECRET in notion-token notion-project-db-id notion-tasks-db-id; do
         echo -e "  ${YELLOW}Not found, skipping: $SECRET${NC}"
     fi
 done
+
+# ─── Delete service accounts ─────────────────────────────────────────────────
+echo -e "\n${YELLOW}Deleting service accounts...${NC}"
+
+for SA_ID in $SERVICE_ACCOUNTS; do
+    SA_EMAIL="${SA_ID}@${PROJECT_ID}.iam.gserviceaccount.com"
+    if gcloud iam service-accounts describe "$SA_EMAIL" --project="$PROJECT_ID" &>/dev/null; then
+        gcloud iam service-accounts delete "$SA_EMAIL" --project="$PROJECT_ID" --quiet
+        echo -e "  ${GREEN}✓ Deleted: ${SA_ID}${NC}"
+    else
+        echo -e "  ${YELLOW}Not found, skipping: ${SA_ID}${NC}"
+    fi
+done
+echo -e "  Note: project-level role bindings for deleted accounts are removed by IAM automatically over time."
 
 # ─── Summary ──────────────────────────────────────────────────────────────────
 echo -e "\n${GREEN}=== Teardown Complete ===${NC}"

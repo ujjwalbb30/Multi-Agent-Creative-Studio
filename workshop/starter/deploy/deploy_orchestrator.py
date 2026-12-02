@@ -66,6 +66,10 @@ LOCATION = (
 )
 STAGING_BUCKET = f"gs://{PROJECT_ID}-agent-staging"
 DISPLAY_NAME = "Creative Director"
+# The orchestrator runs as its own service account (created by deploy_all_specialists.py),
+# which holds run.invoker on each specialist and signs image links as itself.
+ORCHESTRATOR_SA = f"cs-creative-director@{PROJECT_ID}.iam.gserviceaccount.com"
+DRY_RUN = "--dry-run" in sys.argv
 
 # Agent URLs
 COPYWRITER_URL = os.getenv("COPYWRITER_AGENT_URL", "")
@@ -88,7 +92,7 @@ def init_vertex_ai():
     print(f"  Staging: {STAGING_BUCKET}")
 
 
-def deploy_orchestrator(auto_deploy_specialists=False):
+def deploy_orchestrator(auto_deploy_specialists=False, update_resource_name=None):
     """Deploy using single-stage approach - create with all config at once.
 
     Args:
@@ -140,7 +144,13 @@ def deploy_orchestrator(auto_deploy_specialists=False):
     print("This will help us understand if single-stage deployment works,")
     print("or what specific error occurs that requires two-stage approach.")
 
-    init_vertex_ai()
+    if not os.getenv("GEMINI_MODEL"):
+        raise RuntimeError("GEMINI_MODEL is not set; it is required (no hardcoded fallback).")
+    if not DRY_RUN:
+        init_vertex_ai()
+    else:
+        # Settings only (no network call, no credentials): AdkApp needs a project to be configured.
+        vertexai.init(project=PROJECT_ID, location=LOCATION)
 
     # Import the app from agent.py
     sys.path.insert(0, str(project_root / "agents"))
@@ -181,7 +191,12 @@ def deploy_orchestrator(auto_deploy_specialists=False):
         # discovers and tarballs local packages for upload to the staging bucket.
         os.chdir(project_root / "agents")
 
-        agent_engine_resource = agent_engines.create(
+        # --action update redeploys the existing engine in place (same ID); deploy creates one.
+        create_or_update = (
+            (lambda **kw: agent_engines.update(resource_name=update_resource_name, **kw))
+            if update_resource_name else agent_engines.create
+        )
+        agent_engine_resource = create_or_update(
             agent_engine=adk_app,
             display_name=DISPLAY_NAME,
             requirements=[
@@ -200,7 +215,11 @@ def deploy_orchestrator(auto_deploy_specialists=False):
                 "STRATEGIST_AGENT_URL": STRATEGIST_URL,
                 "CRITIC_AGENT_URL": CRITIC_URL,
                 "PM_AGENT_URL": PM_URL,
-                "GEMINI_MODEL": os.getenv("GEMINI_MODEL", "gemini-2.5-flash"),
+                "GEMINI_MODEL": os.environ["GEMINI_MODEL"],
+                # Specialists require IAM auth: send Google ID tokens over A2A.
+                "A2A_AUTH": "google_id_token",
+                "MAX_REVISION_ROUNDS": os.getenv("MAX_REVISION_ROUNDS", "2"),
+                "MAX_ORCHESTRATOR_LLM_CALLS": os.getenv("MAX_ORCHESTRATOR_LLM_CALLS", "60"),
                 # Agent Runtime auto-sets GOOGLE_CLOUD_LOCATION to the deployment
                 # region (us-central1), but preview models require "global".
                 # Explicitly override so the orchestrator can reach the model.
@@ -209,9 +228,15 @@ def deploy_orchestrator(auto_deploy_specialists=False):
                 "GOOGLE_CLOUD_AGENT_ENGINE_ENABLE_TELEMETRY": "true",
                 "OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT": "true",
                 # SA used to sign GCS image URLs - required for get_image_links tool.
-                "SIGNING_SERVICE_ACCOUNT": f"{PROJECT_NUMBER}-compute@developer.gserviceaccount.com",
+                "SIGNING_SERVICE_ACCOUNT": ORCHESTRATOR_SA,
             },
-        )
+            service_account=ORCHESTRATOR_SA,
+        ) if not DRY_RUN else None
+        if DRY_RUN:
+            print(f"\n[dry-run] would call agent_engines.{'update' if update_resource_name else 'create'}"
+                  f"(service_account={ORCHESTRATOR_SA}, "
+                  "extra_packages=['creative_director'], env_vars as listed above); nothing created.")
+            return None, None
 
         # Extract resource name and ID
         resource_name = agent_engine_resource.resource_name
@@ -414,7 +439,7 @@ def main():
     )
     parser.add_argument(
         "--action",
-        choices=["deploy", "test", "cleanup"],
+        choices=["deploy", "update", "test", "cleanup"],
         default="deploy",
         help="Action to perform: deploy (create Agent Engine), test (test deployment), cleanup (delete Agent Engine)",
     )
@@ -424,12 +449,26 @@ def main():
         help="Resource name for test/cleanup actions (e.g., projects/.../reasoningEngines/...)",
     )
     parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Print the configuration without creating anything",
+    )
+    parser.add_argument(
         "--auto-deploy-specialists",
         action="store_true",
         help="Automatically deploy all specialist agents to Cloud Run before deploying orchestrator",
     )
 
     args = parser.parse_args()
+
+    if args.action == "update":
+        resource = args.resource_name or os.getenv("AGENT_ENGINE_RESOURCE_NAME")
+        if not resource:
+            print("Error: --resource_name or AGENT_ENGINE_RESOURCE_NAME is required for update")
+            sys.exit(1)
+        deploy_orchestrator(update_resource_name=resource)
+        print("\n✓ Agent Engine updated in place")
+        return
 
     if args.action == "deploy":
         try:
@@ -442,7 +481,8 @@ def main():
             print(
                 f'python3 {__file__} --action cleanup --resource_name "{resource_name}"'
             )
-        except Exception:
+        except Exception as e:
+            print(f"\nError: {type(e).__name__}: {e}")
             print("\n\n" + "=" * 70)
             print("CONCLUSION:")
             print("=" * 70)

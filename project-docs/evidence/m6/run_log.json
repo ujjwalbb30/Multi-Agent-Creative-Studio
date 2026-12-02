@@ -1,0 +1,69 @@
+[
+  {
+    "case": "local_a2a",
+    "at": "2026-11-29T00:43:33",
+    "images": 3
+  },
+  {
+    "case": "deployed_strong",
+    "at": "2026-11-29T23:27:09",
+    "images": 0,
+    "counted": false,
+    "note": "403 on every specialist card fetch (no auth client in the deployed agent); no campaign work; fixed in b229e6e"
+  },
+  {
+    "case": "deployed_strong",
+    "at": "2026-11-30T04:33:17",
+    "images": 0,
+    "counted": false,
+    "note": "stopped before the Designer with 0 images (not counted; budget rule of 2026-11-30)"
+  },
+  {
+    "case": "deployed_strong",
+    "at": "2026-11-30T15:03:08",
+    "images": 7
+  },
+  {
+    "case": "constraint_check_image",
+    "kind": "image",
+    "images": 1,
+    "at": "2026-11-30T15:24:44"
+  },
+  {
+    "case": "deployed_strong",
+    "at": "2026-11-30T15:37:54",
+    "images": 3
+  },
+  {
+    "case": "deployed_borderline_abstract",
+    "at": "2026-11-30T21:43:11",
+    "images": 3
+  },
+  {
+    "case": "deployed_borderline_clinic_format",
+    "at": "2026-11-30T22:35:50",
+    "images": 0,
+    "counted": false,
+    "note": "failed attempt, not counted, 0 images: the Strategist's model call ended with finish reason TOO_MANY_TOOL_CALLS (Google Search grounding); ADK's A2A server replied with its default error text; the orchestrator stopped before the Copywriter. Replaying the same request once succeeded (transient)."
+  },
+  {
+    "case": "deployed_borderline_clinic_format",
+    "at": "2026-11-30T22:56:00",
+    "images": 3
+  },
+  {
+    "case": "deployed_borderline_clinic_format",
+    "at": "2026-11-30T23:20:40",
+    "images": 3
+  },
+  {
+    "case": "deployed_borderline_visual_count",
+    "at": "2026-11-30T23:46:01",
+    "images": 3
+  },
+  {
+    "case": "deployed_borderline_visual_count",
+    "at": "2026-12-01T21:27:34",
+    "images": 6
+  }
+]

@@ -14,6 +14,19 @@ try:
 except ImportError:
     from retry import IMAGE_GENERATE_CONFIG
 
+# Appended to every image prompt (the Critic rejected hands, garbled text and real logos in
+# M3/M4/M6; the Designer model did not reliably carry these rules into its prompts).
+IMAGE_CONSTRAINTS = (
+    "Composition rules: keep hands out of the frame; no readable text, letters or numbers anywhere "
+    "in the image; any laptops, phones or other devices are unbranded and generic; no logos or brand marks."
+)
+
+
+def build_image_prompt(image_prompt: str, ratio: str) -> str:
+    """The prompt sent to the image model: the concept, the format hint and the constraints."""
+    return f"{image_prompt}\n\nGenerate this as a {ASPECT_HINTS[ratio]} image.\n{IMAGE_CONSTRAINTS}"
+
+
 ASPECT_HINTS = {
     "1:1": "square 1:1 aspect ratio (1080x1080)",
     "4:5": "portrait 4:5 aspect ratio (1080x1350)",
@@ -80,7 +93,7 @@ async def generate_image(
 
     # Aspect ratio is not an API parameter for Gemini native generation - inject it
     # into the prompt so the model respects the desired Instagram format.
-    prompt_with_aspect = f"{image_prompt}\n\nGenerate this as a {ASPECT_HINTS[ratio]} image."
+    prompt_with_aspect = build_image_prompt(image_prompt, ratio)
 
     try:
         # Async client so a slow call or a retry backoff does not block the event
@@ -119,11 +132,12 @@ async def generate_image(
         # Save as ADK artifact so adk web renders the image inline when testing
         # the Designer directly. Silently skipped when no artifact service is
         # configured (e.g. Cloud Run deployment).
-        try:
-            artifact = types.Part.from_bytes(data=image_bytes, mime_type=mime_type)
-            await tool_context.save_artifact(f"{concept_name}.{ext}", artifact)
-        except ValueError:
-            pass
+        if os.environ.get("DESIGNER_SAVE_ARTIFACTS", "1") != "0":
+            try:
+                artifact = types.Part.from_bytes(data=image_bytes, mime_type=mime_type)
+                await tool_context.save_artifact(f"{concept_name}.{ext}", artifact)
+            except ValueError:
+                pass
 
         return {"status": "success", "gcs_uri": gcs_uri, "concept_name": concept_name, "aspect_ratio": ratio}
 

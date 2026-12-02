@@ -18,8 +18,10 @@ Files: `critic/agent.py`, `critic/image_review_tool.py`, `creative_director/agen
 - [ ] M6 (from M4): `[REVIEW_ERROR]` in VISUALS Issues or Priority Revisions means the image
   review itself failed (e.g. the Critic could not read the image). Re-ask the Critic; do not
   regenerate images for it.
-- [ ] M6 (from M4): cap revision rounds (e.g. `MAX_REVISION_ROUNDS` from env, default 3). When
-  the cap is hit, stop with the last verdict and say so; never advance an unapproved campaign.
+- [ ] M6 (decided): `MAX_REVISION_ROUNDS=2` (env, default 2), so at most 3 Designer runs and
+  9 images per campaign. When the cap is hit, stop with the last verdict and say so; never
+  advance an unapproved campaign. The PM gate also requires that the approving verdict covers
+  the CURRENT captions and images (a later Copywriter/Designer run voids it).
   The cap also matters because image review scores vary between runs: in M4 the same image
   scored 6 and 8, so a borderline image can flip between pass and fail on an identical retry.
 - [ ] M6 (from M3/M4): Designer constraints for revisions. Every M3 image had a flaw the Critic
@@ -108,6 +110,27 @@ Files: Dockerfile per specialist, `deploy/*.py`, `deploy/teardown_gcp.sh`, `.env
   (`<project>-campaign-images`) instead of reading `GCS_IMAGES_BUCKET`.
 
 **Answered from the repo:** every agent folder has a `retry.py` (retry config lives there), and the skill is at `workshop/starter/agents/copywriter/skills/instagram-copywriting/` (contains `SKILL.md`, `assets/`, `references/`). The numbered `# TODO` comments in `workshop/starter/` are the work list.
+
+### M6 decisions (agreed before any cloud command)
+- IAM auth on every specialist (`--no-allow-unauthenticated`); the orchestrator's own service
+  account `cs-creative-director` holds `roles/run.invoker` on each and sends Google ID tokens
+  over A2A (`A2A_AUTH=google_id_token`). Time-box the ID-token wiring; if it fails after a couple
+  of focused attempts, stop and ask before falling back to public services.
+- One service account per service (`cs-<service>`), each with `roles/aiplatform.user` and
+  `roles/logging.logWriter`; Designer `objectCreator` on the bucket; PM `secretAccessor` on the
+  Notion secrets; orchestrator bucket `objectViewer` and token creator on itself (signed links).
+  Critic bucket read only if the first deployed review shows it is needed.
+- Verdict parsed in the orchestrator by a fail-closed contract parser, tested on the same samples
+  as the Critic's parser.
+- Image budget: 24 for M6 (30 for the project); stop and report at 18 used.
+- Designer generates a turn's images in parallel; Designer A2A and Cloud Run timeouts 1800 s,
+  Critic 900 s, others 600 s.
+- 5 campaign runs; Notion off for `local_a2a`, on for deployed runs. Run `deployed_strong`
+  first and check its duration and streaming against Agent Engine's request limit.
+- Teardown after the demo recording, Notion screenshots and a README fresh-clone check; Notion
+  test pages are archived only on request, after showing the list.
+- Found in the dry run: the Vertex SDK calls the Cloud Resource Manager API, which is not
+  enabled in the project; enabling it is a cloud change to ask about before deploying.
 
 ## 2. Four-week schedule (starts Fri Nov 20)
 

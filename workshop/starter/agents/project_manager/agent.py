@@ -165,6 +165,16 @@ def make_notion_arg_repair(database_ids: tuple[str, ...]):
     configured = {_norm_id(d) for d in database_ids if d}
 
     def repair_notion_args(tool: BaseTool, args: dict, tool_context: ToolContext) -> dict | None:
+        # Hard block: once this run has hit the error cap, no Notion call runs at all.
+        # (In M5 the model ignored the "stop using Notion" hint and kept trying.)
+        if tool.name.startswith("API-"):
+            errors = len(_run_values(tool_context, NOTION_ERROR_KEY_PREFIX))
+            if errors >= MAX_NOTION_ERRORS:
+                logger.warning("Blocked %s: Notion disabled for this run after %s errors", tool.name, errors)
+                return {"content": [{"type": "text", "text": (
+                    f"Notion is disabled for the rest of this run after {errors} errors. Do not call any "
+                    "Notion tool again; finish the text plan and report the Notion failure in the "
+                    "Notion Status.")}]}
         if tool.name not in PAGE_WRITE_TOOLS or not isinstance(args, dict):
             return None
         repairs = []
@@ -477,7 +487,18 @@ if __name__ == "__main__":
     PUBLIC_PORT = int(os.getenv("PUBLIC_PORT", str(PORT)))
     PROTOCOL = os.getenv("PROTOCOL", "http")
 
-    a2a_app = to_a2a(root_agent, host=PUBLIC_HOST, port=PUBLIC_PORT, protocol=PROTOCOL)
+    # Build the agent card from a copy without instructions or tools: the default card
+    # builder copies the whole system instruction into the public card (for the Project
+    # Manager that would include the Notion database IDs) and fails on instructions that
+    # are built per request. The card keeps the name, description and URL.
+    import asyncio
+    from google.adk.a2a.utils.agent_card_builder import AgentCardBuilder
+
+    card_agent = root_agent.model_copy(update={"instruction": "", "global_instruction": "", "tools": []})
+    agent_card = asyncio.run(AgentCardBuilder(
+        agent=card_agent, rpc_url=f"{PROTOCOL}://{PUBLIC_HOST}:{PUBLIC_PORT}/").build())
+    a2a_app = to_a2a(root_agent, host=PUBLIC_HOST, port=PUBLIC_PORT, protocol=PROTOCOL,
+                     agent_card=agent_card)
 
     logger.info(f"Starting Project Manager on {PROTOCOL}://{HOST}:{PORT}")
     logger.info(f"Agent card: {PROTOCOL}://{HOST}:{PORT}/.well-known/agent.json")

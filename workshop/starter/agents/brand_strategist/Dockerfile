@@ -15,10 +15,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 COPY --from=ghcr.io/astral-sh/uv:latest /uv /usr/local/bin/uv
 
 # Copy pyproject.toml first for better layer caching
-COPY pyproject.toml .
+COPY pyproject.toml uv.lock ./
 
-# Install Python dependencies
-RUN uv sync --no-install-project --no-dev
+# Install Python dependencies: exactly the versions in uv.lock (no resolution at build time)
+RUN uv sync --frozen --no-install-project --no-dev
 
 # Copy application code
 COPY . .

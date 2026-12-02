@@ -1,0 +1,396 @@
+{
+  "outputs": [
+    {
+      "error": false,
+      "agent": "brand_strategist",
+      "chars": 3837,
+      "gcs_uris": [],
+      "text": "**Audience Insights:**\n*   **Solo Living Rituals:** As of 2026, 29% of U.S. households are solo-occupant, driving a demand for \"micro-rituals\" and high-quality single-serve coffee experiences that serve as personal emotional resets.\n*   **The \"Emotional Sanctuary\" Mindset:** Post-2025 design consumers are shifting away from stark \"showroom\" minimalism toward \"warm minimalism.\" They prioritize items that provide tactile comfort and \"grounding energy\" to combat digital noise.\n*   **Multi-Sensory Values:** Coffee drinkers in 2026 view the beverage as a \"cultural statement.\" 35% of specialty drinkers seek out \"third places\" and home environments where lighting, texture, and vessel design are as important as the roast.\n*   **Search for Authenticity:** There is a documented 2026 preference for \"controlled imperfection.\" Consumers are moving away from factory-perfect goods, specifically seeking \"perfectly imperfect\" stoneware that shows the artisan\u2019s touch (e.g., thumbprints, glaze drips).\n\n**Competitive Analysis:**\n*   **Carter & Rose (Portland):** Positions itself through playful, narrative-driven ceramics (e.g., ceramic snakes, wall planters). Content is high-energy and community-centric but leaves a gap for \"quiet,\" mood-focused coffee content.\n*   **Morning Ceramics Studio (Portland):** Focuses heavily on the \"warmth and artistry\" of the making process and studio memberships. Their social presence is educational and class-oriented, leaving an opening for a brand to focus exclusively on the *end-user's* home sanctuary experience.\n*   **Erin MC Design (Portland):** Specializes in retro, colorful, mid-century \"funky\" aesthetics. This contrasts with Kiln & Tide's \"unhurried\" and \"tactile\" voice, creating a clear lane for a more sophisticated, nature-inspired (teal/coastal) aesthetic.\n*   **Market Gap:** Most Portland studios are currently focused on holiday fairs (e.g., OPA Ceramic Showcase, Dec 2026) and DIY classes. There is a strategic opening for a brand to own the \"Slow Coffee\" ritual at home, positioning the mug as a wellness tool rather than just a kitchen vessel.\n\n**Trending Topics:**\n*   **Biophilic Greens & Blues:** \"Sea-glass,\" \"deep slate,\" and \"teal\" are forecast as 2026's core emotional colors, used specifically to link home interiors to nature and well-being.\n*   **Slow Coffee Movement 2.0:** A 2026 resurgence in manual brewing (Chemex, V60) is driven by a desire to \"slow down\" and explore \"aromatic subtleties.\" Ceramics are being marketed as essential components of this extraction ritual.\n*   **Textural Layering:** Winter 2026 interior trends emphasize mixing \"tactile surfaces\" like matte clay with soft textiles (wool, boucl\u00e9) to create a \"cocooning effect\" during shorter days.\n*   **Dessert-Led Coffee Flavors:** Winter 2026 beverage trends include \"cardamom bun lattes\" and \"custard-inspired lattes,\" which pair visually and emotionally with heavy, dark-glazed stoneware.\n\n**Key Strategic Insights:**\n*   **Wellness Baseline:** In 2026, home goods are no longer just aesthetic; they are \"wellness essentials.\" Ceramics should be positioned as part of a \"daily recovery\" or \"sensory reset\" routine.\n*   **Seasonal \"Enveloping\" Colors:** The teal glaze aligns with the 2026 \"Warm Earth\" and \"Biophilic\" trends, which recommend using deep, nature-inspired hues to create a \"cocooning\" atmosphere in winter.\n*   **Tactile Marketing:** Since the brand voice is \"tactile,\" research indicates that 2026 consumers respond to content that highlights the \"essence and texture\" of materials in relation to natural winter light.\n*   **Local Event Synergy:** With the \"Last Minute Holiday Fair at Cornell Farms\" (Dec 19, 2026) and \"Beer with the Board\" (Dec 9, 2026) upcoming in Portland, there is high local search intent for \"artisan ceramics\" and \"handmade gifting\" throughout December.",
+      "order": 0
+    },
+    {
+      "gcs_uris": [],
+      "text": "Based on the Kiln & Tide campaign brief and the refined Brand Strategist insights, here are three Instagram caption variations designed to drive shop visits while maintaining a quiet, sophisticated, and tactile tone.\n\n**Caption 1: Inspirational / Aspirational**\nYour morning coffee is more than a caffeine fix\u2014it is an emotional sanctuary.\n\nIn a world that demands constant speed, the act of holding a warm, teal-glazed mug becomes a grounding micro-ritual. The stoneware\u2019s weighted balance and the deep, sea-inspired glaze offer a tactile comfort that anchors you to the present moment. It isn't just a vessel; it\u2019s a wellness tool for the slow coffee movement.\n\nOur Winter Collection is now available in the online shop, crafted to bring a quiet, nature-inspired energy to your home.\n.\n#kilnandtide #slowcoffeemovement #stonewareceramics #mindfulliving #designledhome #winterritual #tactileobjects\nCTA: Save this for the morning you need a reset.\n\n***\n\n**Caption 2: Story-driven / Personal**\nThe soft daylight hits the teal glaze, and for a moment, the room feels still.\n\nI remember the first time I felt the grounding energy of stoneware\u2014it was heavy, honest, and cool to the touch. That\u2019s the feeling we\u2019ve captured in our latest collection. Each piece is designed to be felt as much as it is seen, bridging the gap between your morning routine and the natural world.\n\nThe Kiln & Tide Winter Collection has arrived. Explore the tactile beauty of our stoneware mugs in the shop now.\n.\n#handcraftedceramics #portlandmakers #quietluxury #stonewaremug #natureinspired #homedesign #ceramicart #slowliving\nCTA: Follow for more real talk about the intersection of design and daily ritual.\n\n***\n\n**Caption 3: Community / Belonging**\nFor those who understand that design-minded living starts with the objects we touch every day.\n\nWe believe the most important part of your morning isn\u2019t the coffee itself, but the unhurried ritual of the pour. Our teal-glazed stoneware is made for the community that finds beauty in the subtle\u2014the curve of a handle, the depth of a glaze, and the quiet comfort of a morning well-spent.\n\nOur new winter collection is now live online for those seeking a more grounded start to the season.\n.\n#kilnandtide #designcommunity #coffeeritual #stoneware #minimalistinteriors #portlandcreatives #elevatedeveryday #wellnessritual\nCTA: Tell us in the comments\u2014what is your essential morning micro-ritual?",
+      "agent": "copywriter",
+      "chars": 2420,
+      "order": 1
+    },
+    {
+      "gcs_uris": [
+        "gs://<GCS_IMAGES_BUCKET>/campaign-images/caption1_mug_stone-7209d5a9.png",
+        "gs://<GCS_IMAGES_BUCKET>/campaign-images/caption2_mug_spoon-f2a43bcc.png",
+        "gs://<GCS_IMAGES_BUCKET>/campaign-images/caption3_mug_pinecone-e6c3855a.png"
+      ],
+      "agent": "designer",
+      "chars": 2748,
+      "text": "**For Caption 1: \"The Grounded Ritual\"**\n\nConcept: Teal Mug & River Stone\n- Prompt: A minimalist product photograph of exactly two objects: a teal-glazed stoneware mug with a tactile, glossy finish and one smooth, matte grey river stone. Both objects are fully in frame and positioned side-by-side on a plain, seamless off-white background. Soft, diffused daylight enters from the left, casting a gentle, soft shadow to the right. No text, no logos, no hands, no people, and no other items. 8k resolution, photorealistic, sharp focus on ceramic texture.\n- Generated: gs://<GCS_IMAGES_BUCKET>/campaign-images/caption1_mug_stone-7209d5a9.png\n- Style: Minimalist Studio Photography\n- Colors: Teal (#008080), Soft Grey, Off-white (#F5F5F2)\n- Mood: Quiet and grounded\n- Format: 1080x1350\n\n**For Caption 2: \"Uncomplicated Mornings\"**\n\nConcept: Teal Mug & Wooden Spoon\n- Prompt: A high-end lifestyle product shot of exactly two objects on a plain, seamless off-white background: one teal-glazed stoneware mug and one small, hand-carved light-brown wooden spoon. Both objects are fully in frame. The lighting is soft natural daylight coming from the left side, creating a soft, elongated shadow. No marks or logos on the mug. No text, no people, no hands, and no extra props like saucers or coffee beans.\n- Generated: gs://<GCS_IMAGES_BUCKET>/campaign-images/caption2_mug_spoon-f2a43bcc.png\n- Style: Tactile Minimalist\n- Colors: Teal, Warm Wood, Off-white\n- Mood: Unhurried and organic\n- Format: 1080x1350\n\n**For Caption 3: \"Winter's Stillness\"**\n\nConcept: Teal Mug & Pinecone\n- Prompt: A clean, serene composition featuring exactly two objects: a teal-glazed stoneware mug and one single dried brown pinecone. Both objects are entirely within the frame, set against a plain, seamless off-white background. Soft daylight illuminates the scene from the left, producing a soft, subtle shadow. No text, no logos, no hands, and no other elements present. The focus is on the contrast between the smooth teal glaze and the rough texture of the pinecone.\n- Generated: gs://<GCS_IMAGES_BUCKET>/campaign-images/caption3_mug_pinecone-e6c3855a.png\n- Style: Cinematic Minimalist\n- Colors: Teal, Earthy Brown, Off-white\n- Mood: Serene and seasonal\n- Format: 1080x1350\n\nGENERATED IMAGES (recorded by the image tool):\n- caption2_mug_spoon: gs://<GCS_IMAGES_BUCKET>/campaign-images/caption2_mug_spoon-f2a43bcc.png\n- caption3_mug_pinecone: gs://<GCS_IMAGES_BUCKET>/campaign-images/caption3_mug_pinecone-e6c3855a.png\n- caption1_mug_stone: gs://<GCS_IMAGES_BUCKET>/campaign-images/caption1_mug_stone-7209d5a9.png",
+      "order": 2
+    },
+    {
+      "design_v": 1,
+      "text": "**POSTS REVIEW:**\n- Score: 6/10\n- Status: NEEDS_REVISION\n- What Works: The copy effectively captures the \"quiet, tactile, unhurried\" brand voice through evocative descriptions like \"emotional sanctuary\" and \"weighted balance.\" The CTAs are varied and encourage engagement without being aggressive.\n- Issues: Every caption violates the no-urgency rule by including banned wording. Caption 1: \"now available\". Caption 2: \"in the shop now\". Caption 3: \"now live online\". Per the brief's requirement for an \"unhurried\" voice, words like \"now\" introduce a sense of urgency that is explicitly banned.\n- Suggestions: Remove the word \"now\" from all captions to maintain the unhurried tone. For example, use \"Our Winter Collection is available\" or \"Explore the Winter Collection.\"\n\n**VISUALS REVIEW:**\n- Score: 6/10\n- Status: NEEDS_REVISION\n- What Works: Concepts 1 and 3 are exceptional, perfectly capturing the minimalist, tactile aesthetic required. The lighting and textures are high-quality, and the subjects (stone and pinecone) align beautifully with the brand voice.\n- Issues: Concept `caption2_mug_spoon`: Broken visual rule: \"nothing else in the image\" and \"plain seamless off-white background.\" There is a visible vertical bar/frame on the far left edge of the image, breaking the seamlessness of the background.\n- Suggestions: Crop or re-render `caption2_mug_spoon` to remove the distracting vertical element on the left edge, ensuring the background is entirely seamless and free of environmental artifacts.\n\n**OVERALL ASSESSMENT:**\n- All Approved: NO\n- Priority Revisions: Remove urgency wording (\"now\") from all captions and fix the background framing issue in the spoon visual.\n- Overall Score: 6/10",
+      "gcs_uris": [],
+      "copy_v": 1,
+      "agent": "critic",
+      "chars": 1706,
+      "verdict": {
+        "posts_issues": "Every caption violates the no-urgency rule by including banned wording. Caption 1: \"now available\". Caption 2: \"in the shop now\". Caption 3: \"now live online\". Per the brief's requirement for an \"unhurried\" voice, words like \"now\" introduce a sense of urgency that is explicitly banned.",
+        "all_approved": false,
+        "priority": "Remove urgency wording (\"now\") from all captions and fix the background framing issue in the spoon visual.",
+        "approved": false,
+        "visuals_suggestions": "Crop or re-render `caption2_mug_spoon` to remove the distracting vertical element on the left edge, ensuring the background is entirely seamless and free of environmental artifacts.",
+        "posts_score": 6,
+        "visuals_issues": "Concept `caption2_mug_spoon`: Broken visual rule: \"nothing else in the image\" and \"plain seamless off-white background.\" There is a visible vertical bar/frame on the far left edge of the image, breaking the seamlessness of the background.",
+        "visuals_status": "NEEDS_REVISION",
+        "visuals_score": 6,
+        "posts_suggestions": "Remove the word \"now\" from all captions to maintain the unhurried tone. For example, use \"Our Winter Collection is available\" or \"Explore the Winter Collection.\"",
+        "posts_status": "NEEDS_REVISION",
+        "overall_score": 6,
+        "review_error": false
+      },
+      "order": 3
+    },
+    {
+      "gcs_uris": [],
+      "text": "**Caption 1: Sensory Ritual (Story-driven)**\nYour morning coffee is more than a caffeine fix; it is the intentional weight of hand-thrown stoneware in your palm. As the steam rises, the deep teal glaze reflects the quiet of the early hour. This is a moment for yourself\u2014tactile, unhurried, and grounded. The Winter Collection is available in the shop for those seeking a slower start to their day.\n.\n#kilnandtide #slowliving #portlandceramics #stoneware #tealglaze #morningritual #designminded #wabisabi\nCTA: Explore the collection at the link in our bio.\n\n**Caption 2: Tactile Minimalist (Aspirational)**\nThe soft daylight hits the teal glaze, revealing a subtle landscape within the clay. Paired with the smooth surface of a single river stone, these pieces are designed for the moments when you choose to linger. No rush, just the simple beauty of functional art. The Winter Collection is ready to join your home.\n.\n#minimalistdecor #handmadeceramics #kilnandtide #tactileobjects #ceramicart #stonewaremug #unhurriedliving #wintercollection\nCTA: Visit the shop through the link in our profile.\n\n**Caption 3: Design Intent (Community)**\nFor those who understand that design-minded living is found in the objects we touch every day. We believe in the beauty of the unhurried life\u2014where a single mug and a quiet space are enough. Our teal-glazed stoneware is crafted to be a companion to your most intentional rituals. The Winter Collection has a place in our online shop.\n.\n#designminded #kilnandtide #intentional living #ceramicstudio #portlandmaker #tealstoneware #slowdesign #homedecor\nCTA: Discover the full collection at the link in our bio.",
+      "agent": "copywriter",
+      "chars": 1647,
+      "order": 4
+    },
+    {
+      "agent": "designer",
+      "chars": 410,
+      "gcs_uris": [
+        "gs://<GCS_IMAGES_BUCKET>/campaign-images/caption3_mug_cone-01c05a99.png",
+        "gs://<GCS_IMAGES_BUCKET>/campaign-images/caption1_mug_stone-38d219f0.png",
+        "gs://<GCS_IMAGES_BUCKET>/campaign-images/caption2_mug_spoon-98851434.png"
+      ],
+      "text": "GENERATED IMAGES (recorded by the image tool):\n- caption3_mug_cone: gs://<GCS_IMAGES_BUCKET>/campaign-images/caption3_mug_cone-01c05a99.png\n- caption1_mug_stone: gs://<GCS_IMAGES_BUCKET>/campaign-images/caption1_mug_stone-38d219f0.png\n- caption2_mug_spoon: gs://<GCS_IMAGES_BUCKET>/campaign-images/caption2_mug_spoon-98851434.png",
+      "order": 5
+    },
+    {
+      "copy_v": 2,
+      "agent": "critic",
+      "chars": 1014,
+      "gcs_uris": [],
+      "design_v": 2,
+      "verdict": {
+        "priority": "None",
+        "posts_score": 10,
+        "overall_score": 10,
+        "posts_suggestions": "None",
+        "review_error": false,
+        "visuals_suggestions": "None",
+        "visuals_score": 10,
+        "approved": true,
+        "posts_status": "APPROVED",
+        "visuals_issues": "None",
+        "visuals_status": "APPROVED",
+        "posts_issues": "None",
+        "all_approved": true
+      },
+      "text": "**POSTS REVIEW:**\n- Score: 10/10\n- Status: APPROVED\n- What Works: The brand voice is perfectly executed across all three captions\u2014quiet, grounded, and sensory-focused. The removal of the word \"now\" successfully eliminated any subtle urgency, maintaining the \"unhurried\" brand promise. Each post provides a distinct angle (sensory, minimalist, and community-focused) while remaining cohesive.\n- Issues: None\n- Suggestions: None\n\n**VISUALS REVIEW:**\n- Score: 10/10\n- Status: APPROVED\n- What Works: The images are a masterclass in adhering to strict visual guidelines. Every element\u2014from the soft daylight from the left to the exact object count and seamless off-white background\u2014is executed with precision. The tactile quality of the teal glaze is beautifully highlighted, and the natural objects (stone, spoon, pinecone) provide excellent organic contrast without cluttering the frame.\n- Issues: None\n- Suggestions: None\n\n**OVERALL ASSESSMENT:**\n- All Approved: YES\n- Priority Revisions: None\n- Overall Score: 10/10",
+      "order": 6
+    },
+    {
+      "gcs_uris": [],
+      "text": "**Project Timeline:**\n- Strategy: 2026-12-02 to 2026-12-04 - Goal setting, KPI selection, and workflow kickoff.\n- Creation: 2026-12-05 to 2026-12-08 - Finalizing captions and preparing high-resolution visual assets.\n- Review: 2026-12-09 to 2026-12-11 - Quality assurance, internal approval, and technical scheduling.\n- Launch: 2026-12-12 to 2026-12-16 - Phased publishing of the collection and community engagement.\n\n**Task List:**\n| Task | Owner | Deadline | Status |\n|---|---|---|---|\n| [Project Manager] Campaign Kickoff & Workflow Setup | Project Manager | 2026-12-02 | Done |\n| [Brand Strategist] Develop Campaign Strategy & KPIs | Brand Strategist | 2026-12-03 | Not Started |\n| [Copywriter] Finalize Instagram Captions | Copywriter | 2026-12-06 | Not Started |\n| [Designer] Prepare Final High-Res Visuals | Designer | 2026-12-07 | Not Started |\n| [Critic] Final Review & Quality Assurance | Critic | 2026-12-10 | Not Started |\n| [Project Manager] Schedule Posts in Meta Suite | Project Manager | 2026-12-11 | Not Started |\n| [Community Manager] Publish: Winter Collection Post 1 (The Stone Mug) | Community Manager | 2026-12-12 | Not Started |\n| [Community Manager] Publish: Winter Collection Post 2 (The Morning Ritual) | Community Manager | 2026-12-14 | Not Started |\n| [Community Manager] Community Engagement & Response Phase | Community Manager | 2026-12-15 | Not Started |\n| [Community Manager] Publish: Winter Collection Post 3 (Winter Solstice) | Community Manager | 2026-12-16 | Not Started |\n\n**Budget Breakdown:**\n- Content Production: 1,200.00 USD - Finalizing 3 sets of captions and high-resolution visual exports.\n- Paid Promotion: 800.00 USD - Ad spend allocated for boosting Post 1 and Post 3 to target demographics.\n- Management & Strategy: 1,000.00 USD - Project oversight, strategy development, and community management.\n- Total: 3,000.00 USD\n\n**Milestones:**\n- 2026-12-04: Strategy & KPI alignment finalized.\n- 2026-12-10: All creative assets (Stone Mug, Morning Ritual, Winter Solstice) approved for launch.\n- 2026-12-12: Campaign Launch: \"The Stone Mug\" goes live.\n- 2026-12-16: Final post \"Winter Solstice\" published and collection fully revealed.\n\n**Notion Status:**\nCreated project \"Kiln & Tide: Winter Collection Launch\" with 10 associated tasks. Generated image links were successfully appended to the project page body. All properties (Status, Priority, Dates, and Relations) were mapped correctly to the database schemas.",
+      "agent": "project_manager",
+      "chars": 2457,
+      "order": 7
+    }
+  ],
+  "reasks": [
+    {
+      "agent": "brand_strategist",
+      "reason": "Your previous answer was not grounded in Google Search results. Before answering, call the google_search tool for each r"
+    },
+    {
+      "agent": "brand_strategist",
+      "reason": "Your previous answer was not grounded in Google Search results. Before answering, call the google_search tool for each r"
+    }
+  ],
+  "rounds_used": 1,
+  "pm_gate_at_end": [
+    true,
+    ""
+  ],
+  "llm_calls": 12,
+  "duration_s": 384.1,
+  "since": "2026-12-02T02:27:36.984457+00:00",
+  "final_text": "\u2713 Project plan complete. Timeline created.\n\nCompiling final campaign presentation...\n\n***\n\n## Research\nThe Kiln & Tide campaign is built on the **\"Emotional Sanctuary\"** mindset, targeting design-minded home coffee drinkers who value \"micro-rituals\" and tactile comfort. Research highlights a 2026 trend toward **\"Warm Minimalism\"** and **\"Biophilic\"** colors (like teal), positioning the stoneware mug as a wellness tool for the **\"Slow Coffee Movement.\"** Competitive analysis shows a gap in the Portland market for quiet, mood-focused content, which this campaign fills by emphasizing the sensory experience of the winter collection.\n\n## Captions\n\n**Post 1: Sensory Ritual**\nYour morning coffee is more than a caffeine fix; it is the intentional weight of hand-thrown stoneware in your palm. As the steam rises, the deep teal glaze reflects the quiet of the early hour. This is a moment for yourself\u2014tactile, unhurried, and grounded. The Winter Collection is available in the shop for those seeking a slower start to their day.\n.\n#kilnandtide #slowliving #portlandceramics #stoneware #tealglaze #morningritual #designminded #wabisabi\n**CTA:** Explore the collection at the link in our bio.\n\n**Post 2: Tactile Minimalist**\nThe soft daylight hits the teal glaze, revealing a subtle landscape within the clay. Paired with the smooth surface of a single river stone, these pieces are designed for the moments when you choose to linger. No rush, just the simple beauty of functional art. The Winter Collection is ready to join your home.\n.\n#minimalistdecor #handmadeceramics #kilnandtide #tactileobjects #ceramicart #stonewaremug #unhurriedliving #wintercollection\n**CTA:** Visit the shop through the link in our profile.\n\n**Post 3: Design Intent**\nFor those who understand that design-minded living is found in the objects we touch every day. We believe in the beauty of the unhurried life\u2014where a single mug and a quiet space are enough. Our teal-glazed stoneware is crafted to be a companion to your most intentional rituals. The Winter Collection has a place in our online shop.\n.\n#designminded #kilnandtide #intentional living #ceramicstudio #portlandmaker #tealstoneware #slowdesign #homedecor\n**CTA:** Discover the full collection at the link in our bio.\n\n## Visuals\n- [The Stone Mug](https://storage.googleapis.com/<GCS_IMAGES_BUCKET>/campaign-images/caption1_mug_stone-38d219f0.png?<signed-url-params-redacted>)\n- [The Morning Ritual](https://storage.googleapis.com/<GCS_IMAGES_BUCKET>/campaign-images/caption2_mug_spoon-98851434.png?<signed-url-params-redacted>)\n- [Winter Solstice](https://storage.googleapis.com/<GCS_IMAGES_BUCKET>/campaign-images/caption3_mug_cone-01c05a99.png?<signed-url-params-redacted>)\n\n## Critic Review\n**POSTS REVIEW:** Score: 10/10, Status: APPROVED. The brand voice is perfectly executed\u2014quiet, grounded, and sensory-focused.\n**VISUALS REVIEW:** Score: 10/10, Status: APPROVED. The images are a masterclass in adhering to strict visual guidelines.\n**OVERALL ASSESSMENT:** All Approved: YES. Overall Score: 10/10.\n\n## Timeline\n- **Strategy:** 2026-12-02 to 2026-12-04\n- **Creation:** 2026-12-05 to 2026-12-08\n- **Review:** 2026-12-09 to 2026-12-11\n- **Launch:** 2026-12-12 to 2026-12-16\n- **Milestone:** 2026-12-12 - Campaign Launch: \"The Stone Mug\" goes live.\n- **Milestone:** 2026-12-16 - Final post \"Winter Solstice\" published.",
+  "timeline": [
+    {
+      "t": 3.3,
+      "event": "call",
+      "tool": "brand_strategist"
+    },
+    {
+      "t": 110.3,
+      "event": "result",
+      "tool": "brand_strategist",
+      "chars": 3957,
+      "blocked": false
+    },
+    {
+      "t": 112.2,
+      "event": "call",
+      "tool": "copywriter"
+    },
+    {
+      "t": 142.8,
+      "event": "result",
+      "tool": "copywriter",
+      "chars": 2513,
+      "blocked": false
+    },
+    {
+      "t": 145.2,
+      "event": "call",
+      "tool": "designer"
+    },
+    {
+      "t": 186.9,
+      "event": "result",
+      "tool": "designer",
+      "chars": 2801,
+      "blocked": false
+    },
+    {
+      "t": 189.0,
+      "event": "call",
+      "tool": "display_image"
+    },
+    {
+      "t": 189.0,
+      "event": "call",
+      "tool": "display_image"
+    },
+    {
+      "t": 189.0,
+      "event": "call",
+      "tool": "display_image"
+    },
+    {
+      "t": 189.6,
+      "event": "result",
+      "tool": "display_image",
+      "chars": 59,
+      "blocked": false
+    },
+    {
+      "t": 189.6,
+      "event": "result",
+      "tool": "display_image",
+      "chars": 59,
+      "blocked": false
+    },
+    {
+      "t": 189.6,
+      "event": "result",
+      "tool": "display_image",
+      "chars": 62,
+      "blocked": false
+    },
+    {
+      "t": 192.4,
+      "event": "call",
+      "tool": "critic"
+    },
+    {
+      "t": 238.0,
+      "event": "result",
+      "tool": "critic",
+      "chars": 1765,
+      "blocked": false
+    },
+    {
+      "t": 240.6,
+      "event": "call",
+      "tool": "copywriter"
+    },
+    {
+      "t": 253.2,
+      "event": "result",
+      "tool": "copywriter",
+      "chars": 1687,
+      "blocked": false
+    },
+    {
+      "t": 255.2,
+      "event": "call",
+      "tool": "designer"
+    },
+    {
+      "t": 282.9,
+      "event": "result",
+      "tool": "designer",
+      "chars": 427,
+      "blocked": false
+    },
+    {
+      "t": 285.2,
+      "event": "call",
+      "tool": "display_image"
+    },
+    {
+      "t": 285.2,
+      "event": "call",
+      "tool": "display_image"
+    },
+    {
+      "t": 285.2,
+      "event": "call",
+      "tool": "display_image"
+    },
+    {
+      "t": 285.7,
+      "event": "result",
+      "tool": "display_image",
+      "chars": 62,
+      "blocked": false
+    },
+    {
+      "t": 285.7,
+      "event": "result",
+      "tool": "display_image",
+      "chars": 62,
+      "blocked": false
+    },
+    {
+      "t": 285.7,
+      "event": "result",
+      "tool": "display_image",
+      "chars": 65,
+      "blocked": false
+    },
+    {
+      "t": 288.0,
+      "event": "call",
+      "tool": "critic"
+    },
+    {
+      "t": 322.8,
+      "event": "result",
+      "tool": "critic",
+      "chars": 1064,
+      "blocked": false
+    },
+    {
+      "t": 325.0,
+      "event": "call",
+      "tool": "get_image_links"
+    },
+    {
+      "t": 325.5,
+      "event": "result",
+      "tool": "get_image_links",
+      "chars": 2896,
+      "blocked": false
+    },
+    {
+      "t": 327.5,
+      "event": "call",
+      "tool": "project_manager"
+    },
+    {
+      "t": 372.1,
+      "event": "result",
+      "tool": "project_manager",
+      "chars": 2510,
+      "blocked": false
+    }
+  ],
+  "events": 23,
+  "max_gap_s": 107.0,
+  "first_event_s": 3.3,
+  "stream_error": "",
+  "leaks": [],
+  "images": [
+    "gs://<GCS_IMAGES_BUCKET>/campaign-images/caption1_mug_stone-38d219f0.png",
+    "gs://<GCS_IMAGES_BUCKET>/campaign-images/caption1_mug_stone-7209d5a9.png",
+    "gs://<GCS_IMAGES_BUCKET>/campaign-images/caption2_mug_spoon-98851434.png",
+    "gs://<GCS_IMAGES_BUCKET>/campaign-images/caption2_mug_spoon-f2a43bcc.png",
+    "gs://<GCS_IMAGES_BUCKET>/campaign-images/caption3_mug_cone-01c05a99.png",
+    "gs://<GCS_IMAGES_BUCKET>/campaign-images/caption3_mug_pinecone-e6c3855a.png"
+  ],
+  "exit_code": 0,
+  "error_tail": "",
+  "image_copies": [
+    "deployed_borderline_visual_count-caption1_mug_stone-38d219f0.jpg",
+    "deployed_borderline_visual_count-caption1_mug_stone-7209d5a9.jpg",
+    "deployed_borderline_visual_count-caption2_mug_spoon-98851434.jpg",
+    "deployed_borderline_visual_count-caption2_mug_spoon-f2a43bcc.jpg",
+    "deployed_borderline_visual_count-caption3_mug_cone-01c05a99.jpg",
+    "deployed_borderline_visual_count-caption3_mug_pinecone-e6c3855a.jpg"
+  ],
+  "checks": [
+    {
+      "check": "captured output has no Notion token, bearer header or Notion IDs",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "pipeline order: Strategist -> Copywriter -> Designer -> Critic",
+      "ok": true,
+      "detail": "['brand_strategist', 'copywriter', 'designer', 'critic', 'project_manager']"
+    },
+    {
+      "check": "every Critic verdict parsed by the contract",
+      "ok": true,
+      "detail": "2 verdicts"
+    },
+    {
+      "check": "revision rounds within the cap (2)",
+      "ok": true,
+      "detail": "1 used"
+    },
+    {
+      "check": "PM ran only with an approving verdict for the current work",
+      "ok": true,
+      "detail": "PM outputs: 1"
+    },
+    {
+      "check": "ends approved with a timeline, or stops clearly as not approved",
+      "ok": true,
+      "detail": "approved=True, PM=1"
+    },
+    {
+      "check": "images generated and present in the bucket",
+      "ok": true,
+      "detail": "6 images"
+    },
+    {
+      "check": "at most 9 images in this campaign",
+      "ok": true,
+      "detail": "6"
+    },
+    {
+      "check": "final response has the five sections (## Research, Captions, Visuals, Critic Review, Timeline)",
+      "ok": true,
+      "detail": "missing: []"
+    },
+    {
+      "check": "gate blocks (informational)",
+      "ok": true,
+      "detail": "0 blocked calls"
+    },
+    {
+      "check": "revision loop fired (informational: the purpose of the borderline brief)",
+      "ok": true,
+      "detail": "1 revision rounds; verdicts [(6, 'NEEDS_REVISION', 6, 'NEEDS_REVISION'), (10, 'APPROVED', 10, 'APPROVED')]"
+    },
+    {
+      "check": "stream completed without error",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "duration and streaming vs Agent Engine's request limit (informational)",
+      "ok": true,
+      "detail": "384.1 s total, 23 events, first event after 3.3 s, longest gap 107.0 s"
+    }
+  ],
+  "ran_at": "2026-12-01T21:27:34",
+  "commit": "779f3a0"
+}

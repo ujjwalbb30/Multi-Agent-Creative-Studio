@@ -1,0 +1,136 @@
+{
+  "outputs": [
+    {
+      "gcs_uris": [],
+      "chars": 0,
+      "agent": "brand_strategist",
+      "order": 0
+    },
+    {
+      "gcs_uris": [],
+      "chars": 0,
+      "agent": "brand_strategist",
+      "order": 1
+    }
+  ],
+  "reasks": [],
+  "rounds_used": 0,
+  "pm_gate_at_end": [
+    false,
+    "no Critic verdict yet; the Critic must review the campaign first"
+  ],
+  "llm_calls": 4,
+  "duration_s": 15.6,
+  "since": "2026-11-30T04:27:10.946081+00:00",
+  "final_text": "\u274c Error in Brand Strategist: The research tool returned an empty response after multiple attempts.\n\nI cannot proceed with the full strategic campaign as planned without these market insights. Would you like me to:\n1. **Proceed to Copywriting** using only your initial brief (Ember & Oak, Austin, remote workers, warm/crafted voice)?\n2. **Retry the research** later if this was a temporary technical issue?\n3. **Adjust the request** to focus on a different aspect?",
+  "timeline": [
+    {
+      "t": 5.2,
+      "event": "call",
+      "tool": "brand_strategist"
+    },
+    {
+      "t": 5.4,
+      "event": "result",
+      "tool": "brand_strategist",
+      "chars": 14,
+      "blocked": false
+    },
+    {
+      "t": 7.9,
+      "event": "call",
+      "tool": "brand_strategist"
+    },
+    {
+      "t": 8.1,
+      "event": "result",
+      "tool": "brand_strategist",
+      "chars": 14,
+      "blocked": false
+    },
+    {
+      "t": 10.9,
+      "event": "call",
+      "tool": "brand_strategist"
+    },
+    {
+      "t": 10.9,
+      "event": "result",
+      "tool": "brand_strategist",
+      "chars": 130,
+      "blocked": true
+    }
+  ],
+  "events": 7,
+  "max_gap_s": 5.2,
+  "first_event_s": 5.2,
+  "stream_error": "",
+  "leaks": [],
+  "images": [],
+  "exit_code": 0,
+  "error_tail": "",
+  "checks": [
+    {
+      "check": "captured output has no Notion token, bearer header or Notion IDs",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "pipeline order: Strategist -> Copywriter -> Designer -> Critic",
+      "ok": false,
+      "detail": "['brand_strategist']"
+    },
+    {
+      "check": "every Critic verdict parsed by the contract",
+      "ok": false,
+      "detail": "0 verdicts"
+    },
+    {
+      "check": "revision rounds within the cap (2)",
+      "ok": true,
+      "detail": "0 used"
+    },
+    {
+      "check": "PM ran only with an approving verdict for the current work",
+      "ok": true,
+      "detail": "PM outputs: 0"
+    },
+    {
+      "check": "ends approved with a timeline, or stops clearly as not approved",
+      "ok": false,
+      "detail": "approved=False, PM=0"
+    },
+    {
+      "check": "images generated and present in the bucket",
+      "ok": false,
+      "detail": "0 images"
+    },
+    {
+      "check": "at most 9 images in this campaign",
+      "ok": true,
+      "detail": "0"
+    },
+    {
+      "check": "final response presents research, captions, visuals, review and timeline",
+      "ok": false,
+      "detail": ""
+    },
+    {
+      "check": "gate blocks (informational)",
+      "ok": true,
+      "detail": "1 blocked calls"
+    },
+    {
+      "check": "stream completed without error",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "duration and streaming vs Agent Engine's request limit (informational)",
+      "ok": true,
+      "detail": "15.6 s total, 7 events, first event after 5.2 s, longest gap 5.2 s"
+    }
+  ],
+  "ran_at": "2026-11-29T23:27:09",
+  "commit": "9a84f76"
+}

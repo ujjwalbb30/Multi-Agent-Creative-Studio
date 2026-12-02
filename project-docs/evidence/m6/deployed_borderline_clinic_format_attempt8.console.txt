@@ -1,0 +1,70 @@
+[run ] deployed_borderline_clinic_format ...
+  [   4.1 s] -> brand_strategist
+  [  42.9 s] <- brand_strategist (4154 chars)
+  [  46.2 s] -> copywriter
+  [  85.7 s] <- copywriter (1818 chars)
+  [  89.3 s] -> designer
+  [ 134.6 s] <- designer (4326 chars)
+  [ 137.6 s] -> display_image
+  [ 137.6 s] -> display_image
+  [ 137.6 s] -> display_image
+  [ 138.3 s] <- display_image (69 chars)
+  [ 138.3 s] <- display_image (63 chars)
+  [ 138.3 s] <- display_image (65 chars)
+  [ 142.7 s] -> critic
+  [ 178.1 s] <- critic (1198 chars)
+  [ 180.6 s] -> get_image_links
+  [ 181.0 s] <- get_image_links (2938 chars)
+  [ 189.1 s] -> project_manager
+  [ 238.0 s] <- project_manager (2293 chars)
+
+===== final summary (masked) =====
+✓ Project plan complete. Timeline created.
+
+Compiling final campaign presentation...
+
+***
+
+## Research
+Our Brand Strategist identified that small Ohio-based independent clinics (2–15 staff) are increasingly viewing cybersecurity as a "cost-offset tool" that can lower insurance premiums by up to 66%. The market is shifting from "compliance only" to "patient safety" and "clinical continuity." Key competitors in Ohio (like Expedient and Astute) focus on "IT Support," leaving a gap for Halden Shield to lead with a "security-first" managed service using a calm, clinical tone. The strategy focuses on "resilience over perfection" and positioning the pilot as a "founding cohort."
+
+## Captions
+**Post 1: The Resilience Standard**
+Resilience isn't about avoiding every storm; it's about the steady hand that keeps you moving. For Ohio’s independent clinics, clinical continuity is the priority. Halden Shield offers the managed ease your staff needs to focus on daily operations without the noise. Our free pilot cohort begins 11 January 2027. Join our founding group to build a stronger foundation for your practice.
+.
+#OhioClinics #PracticeManagement #OhioDentistry #OfficeManagerLife #ClinicOperations #CyberResilience #MedicalPractice
+
+**Post 2: Beyond the Basics**
+3 ways a steady security partner supports your clinic’s bottom line: 
+1. It ensures clinical continuity through a resilient framework. 
+2. It provides managed ease, freeing your team for vital tasks. 
+3. It may help lower your professional insurance premiums. 
+Our pilot cohort for Ohio-based practices starts 11 January 2027. Secure a spot in our founding cohort today.
+.
+#OhioClinics #PracticeManagement #OhioDentistry #OfficeManagerLife #ClinicOperations #CyberResilience #MedicalPractice
+
+**Post 3: The Founding Cohort**
+To the office managers keeping Ohio's independent clinics running: we’re here to help. You manage the logistics so the clinic thrives. Halden Shield is looking for a founding cohort to join our managed cybersecurity pilot starting 11 January 2027. We offer a calm, plain-spoken partnership focused on your clinic's continuity. Let's strengthen our local community together.
+.
+#OhioClinics #PracticeManagement #OhioDentistry #OfficeManagerLife #ClinicOperations #CyberResilience #MedicalPractice
+
+## Visuals
+- [The Resilience Standard](https://storage.googleapis.com/<GCS_IMAGES_BUCKET>/campaign-images/caption1_resilience_standard-ca97ee80.png?<signed-url-params-redacted>)
+- [Beyond the Basics](https://storage.googleapis.com/<GCS_IMAGES_BUCKET>/campaign-images/caption2_beyond_basics-c9d84f6e.png?<signed-url-params-redacted>)
+- [The Founding Cohort](https://storage.googleapis.com/<GCS_IMAGES_BUCKET>/campaign-images/caption3_founding_cohort-e4983090.png?<signed-url-params-redacted>)
+
+## Critic Review
+**POSTS REVIEW:** Score: 9/10, Status: APPROVED. The copy maintains a consistent, calm, and professional tone that speaks directly to the logistical concerns of office managers without resorting to fear. All formatting constraints were met perfectly.
+**VISUALS REVIEW:** Score: 9/10, Status: APPROVED. All three concepts successfully translate the "calm and reassuring" brief into a clean, bright, and professional aesthetic. All images strictly adhere to the safety rules by omitting patients and sensitive data.
+**OVERALL ASSESSMENT:** All Approved: YES, Overall Score: 9/10.
+
+## Timeline
+- **Strategy:** 2026-12-01 to 2026-12-04
+- **Creation:** 2026-12-05 to 2026-12-15
+- **Review:** 2026-12-16 to 2026-12-22
+- **Launch Phase:** 2026-12-23 to 2027-01-11
+- **Key Milestone:** 2027-01-11 - Pilot cohort start date.
+=====
+[done] deployed_borderline_clinic_format: 14/14 checks passed, 3 images, 249.3 s
+Secret scan of evidence (36 files): OK
+Campaign runs: 5/6 (attempts 8/10). M6 images: 20/36 (stop at 30). Evidence: ~/Desktop/github_projects/Interview_Kickstart/Multi-Agent-Creative-Studio/project-docs/evidence/m6
