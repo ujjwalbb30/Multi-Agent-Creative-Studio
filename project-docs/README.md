@@ -8,8 +8,11 @@ running, verification and teardown.
 
 **Demo video:** [full campaign run on Google Cloud, including a live revision loop](https://drive.google.com/file/d/1HreuwRRlhBezpLT6igLphpJiRVh9YPft/view?usp=sharing)
 
-> **Demo timestamps:** _to be added by the author_ (for example: brief, Strategist, Copywriter,
-> Designer, first Critic verdict, revision, second verdict, Project Manager and Notion).
+**Demo call timeline** (seconds from the start of the run; `->` is a call, `<-` its result): the
+first Critic review at 192 s, the Copywriter and Designer revisions from 240 s, the second review at
+288 s and the Project Manager from 327 s.
+
+![Demo run call timeline](demo_timestamps.jpg)
 
 **Five-step reading path**
 
@@ -75,16 +78,16 @@ The same architecture rendered with [Archify](https://github.com/tt-a1i/archify)
 
 ## Milestones
 
-PRs are linked on GitHub. **No milestone has been tagged yet**, so the tag column is empty for now.
+PRs and tags link to GitHub. Each `milestone-N` tag points at the merge commit of that milestone's PR.
 
 | | Goal | What was built | PR | Tag | Evidence | Verify script |
 |---|---|---|---|---|---|---|
-| **M1** | Environment and cloud foundation | Python 3.12 pin, `uv.lock`, `.env.example`, APIs, ADC, images bucket | [#1](https://github.com/ujjwalbb30/Multi-Agent-Creative-Studio/pull/1) | not tagged | in the PR description | manual self-check commands (in the PR) |
-| **M2** | Brand Strategist and Copywriter | Research-only Strategist with Google Search and a grounding warning; Copywriter loading the `instagram-copywriting` ADK Skill | [#2](https://github.com/ujjwalbb30/Multi-Agent-Creative-Studio/pull/2) | not tagged | [evidence/m2](evidence/m2/README.md) | [`verify_m2.py`](../workshop/starter/scripts/verify_m2.py) |
-| **M3** | Designer and image generation | `generate_image` tool calling the Gemini image model directly, ratio hint in the prompt, upload to Cloud Storage, `gs://` URI returned | [#3](https://github.com/ujjwalbb30/Multi-Agent-Creative-Studio/pull/3) | not tagged | [evidence/m3](evidence/m3/README.md) | [`verify_m3.py`](../workshop/starter/scripts/verify_m3.py), [`test_m3_designer_offline.py`](../workshop/starter/scripts/test_m3_designer_offline.py) |
-| **M4** | Critic and quality gate | Strict POSTS / VISUALS / OVERALL verdict, `review_image` per image, verdict guard | [#4](https://github.com/ujjwalbb30/Multi-Agent-Creative-Studio/pull/4) | not tagged | [evidence/m4](evidence/m4/README.md) | [`verify_m4.py`](../workshop/starter/scripts/verify_m4.py), [`test_m4_critic_offline.py`](../workshop/starter/scripts/test_m4_critic_offline.py) |
-| **M5** | Project Manager and Notion MCP | Text timeline always; optional Notion sync over MCP; error hints; argument repair; secret scan and pre-push hook | [#5](https://github.com/ujjwalbb30/Multi-Agent-Creative-Studio/pull/5) | not tagged | [evidence/m5](evidence/m5/README.md) | [`verify_m5.py`](../workshop/starter/scripts/verify_m5.py), [`test_m5_pm_offline.py`](../workshop/starter/scripts/test_m5_pm_offline.py) |
-| **M6** | Orchestrator, A2A and deployment | Agent Engine orchestrator, IAM-only Cloud Run specialists, campaign gate, verdict contract, re-asks, deploy and teardown scripts | this PR | not tagged | [evidence/m6](evidence/m6/README.md) | [`verify_m6.py`](../workshop/starter/scripts/verify_m6.py), [`test_m6_offline.py`](../workshop/starter/scripts/test_m6_offline.py) |
+| **M1** | Environment and cloud foundation | Python 3.12 pin, `uv.lock`, `.env.example`, APIs, ADC, images bucket | [#1](https://github.com/ujjwalbb30/Multi-Agent-Creative-Studio/pull/1) | [milestone-1](https://github.com/ujjwalbb30/Multi-Agent-Creative-Studio/tree/milestone-1) | in the PR description | manual self-check commands (in the PR) |
+| **M2** | Brand Strategist and Copywriter | Research-only Strategist with Google Search and a grounding warning; Copywriter loading the `instagram-copywriting` ADK Skill | [#2](https://github.com/ujjwalbb30/Multi-Agent-Creative-Studio/pull/2) | [milestone-2](https://github.com/ujjwalbb30/Multi-Agent-Creative-Studio/tree/milestone-2) | [evidence/m2](evidence/m2/README.md) | [`verify_m2.py`](../workshop/starter/scripts/verify_m2.py) |
+| **M3** | Designer and image generation | `generate_image` tool calling the Gemini image model directly, ratio hint in the prompt, upload to Cloud Storage, `gs://` URI returned | [#3](https://github.com/ujjwalbb30/Multi-Agent-Creative-Studio/pull/3) | [milestone-3](https://github.com/ujjwalbb30/Multi-Agent-Creative-Studio/tree/milestone-3) | [evidence/m3](evidence/m3/README.md) | [`verify_m3.py`](../workshop/starter/scripts/verify_m3.py), [`test_m3_designer_offline.py`](../workshop/starter/scripts/test_m3_designer_offline.py) |
+| **M4** | Critic and quality gate | Strict POSTS / VISUALS / OVERALL verdict, `review_image` per image, verdict guard | [#4](https://github.com/ujjwalbb30/Multi-Agent-Creative-Studio/pull/4) | [milestone-4](https://github.com/ujjwalbb30/Multi-Agent-Creative-Studio/tree/milestone-4) | [evidence/m4](evidence/m4/README.md) | [`verify_m4.py`](../workshop/starter/scripts/verify_m4.py), [`test_m4_critic_offline.py`](../workshop/starter/scripts/test_m4_critic_offline.py) |
+| **M5** | Project Manager and Notion MCP | Text timeline always; optional Notion sync over MCP; error hints; argument repair; secret scan and pre-push hook | [#5](https://github.com/ujjwalbb30/Multi-Agent-Creative-Studio/pull/5) | [milestone-5](https://github.com/ujjwalbb30/Multi-Agent-Creative-Studio/tree/milestone-5) | [evidence/m5](evidence/m5/README.md) | [`verify_m5.py`](../workshop/starter/scripts/verify_m5.py), [`test_m5_pm_offline.py`](../workshop/starter/scripts/test_m5_pm_offline.py) |
+| **M6** | Orchestrator, A2A and deployment | Agent Engine orchestrator, IAM-only Cloud Run specialists, campaign gate, verdict contract, re-asks, deploy and teardown scripts | this PR | milestone-6 (after merge) | [evidence/m6](evidence/m6/README.md) | [`verify_m6.py`](../workshop/starter/scripts/verify_m6.py), [`test_m6_offline.py`](../workshop/starter/scripts/test_m6_offline.py) |
 
 ## Milestone stories
 
@@ -270,9 +273,7 @@ were checked; they were re-redacted and the branch history rewritten.
 
 - **Known limitations** (Strategist grounding, Critic misses, image-link expiry): see the
   [root README's Known Limitations](../README.md#known-limitations) and [Future Work](../README.md#future-work).
-- **Cost and budget**: the root README has no cost section. Each milestone ran under a fixed budget
-  of paid runs and images, recorded in its evidence: M2 used 19 agent runs; M3 5 of 10 images; M4 11
-  Critic runs (6 of 10 images in total); M5 6 of 8 PM runs; M6 8 of 8 counted campaigns, 11 of 11
-  attempts and 32 of 36 images ([runs index](evidence/m6/runs_index.md)).
+- **Cost and budget**: measured usage per campaign, the budgets used in each milestone and what keeps
+  billing while deployed are in the [root README's Cost Notes](../README.md#cost-notes).
 - **Teardown**: the command is in the [root README's Running the App](../README.md#running-the-app);
   what it removed and the listings afterwards are in [teardown_listings.md](evidence/m6/teardown_listings.md).

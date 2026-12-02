@@ -35,6 +35,7 @@ The published codelab is live at **https://ani-in.github.io/Multi-Agent-Creative
 - [Code Walkthrough](#code-walkthrough)
 - [Sample Data and Things to Try](#sample-data-and-things-to-try)
 - [Customization](#customization)
+- [Cost Notes](#cost-notes)
 - [Known Limitations](#known-limitations)
 - [Future Work](#future-work)
 - [Troubleshooting](#troubleshooting)
@@ -121,7 +122,13 @@ This repository is deliberately a teaching scaffold, not a turnkey product. By d
 
 ## Demo and Screenshots
 
-A full campaign generated end-to-end in the ADK dev UI:
+**Demo video:** [a full campaign on the deployed system, including a live revision loop](https://drive.google.com/file/d/1HreuwRRlhBezpLT6igLphpJiRVh9YPft/view?usp=sharing).
+The call timeline of that run (seconds from the start; `->` is a call, `<-` its result) shows the
+Critic's first review, the Copywriter and Designer revisions, the second review and then the Project Manager:
+
+![Demo run call timeline](project-docs/demo_timestamps.jpg)
+
+The workshop's original demo recordings follow. A full campaign generated end-to-end in the ADK dev UI:
 
 ![Full campaign running in the ADK web UI](workshop/diagrams/adkweb-fullcampain.gif)
 
@@ -466,6 +473,26 @@ Reference material the Copywriter draws on lives in `agents/copywriter/skills/in
 | Change retry attempts / backoff | `agents/<specialist>/retry.py` and `agents/creative_director/retry.py` |
 | Resize Cloud Run instances (memory, CPU, scaling) | `deploy/deploy_all_specialists.py:L183-L291` |
 | Add or remove a specialist | register a new `agent.py` plus Dockerfile, add it to the agents list in `deploy/deploy_all_specialists.py:L32-L58`, and wire its `*_AGENT_URL` into the orchestrator |
+
+## Cost Notes
+
+Measured usage only; no prices are given here, check current Google Cloud pricing for your region.
+
+- **Images per campaign:** 3 when the first review approves (one per caption); each revision round
+  that reaches the Designer adds up to 3 more. The gate caps a campaign at 9 images (1 + 2 rounds).
+  Measured: 3 images in each first-pass approval, 7 in a run with two Designer revisions, 6 in the
+  demo run with one revision ([M6 runs index](project-docs/evidence/m6/runs_index.md)).
+- **Text-model calls per campaign:** 35 calls to the text model and 6 to the image model in the
+  measured demo run with one revision round (all agents together, from Vertex AI's model invocation
+  metric; [Cloud Logging report](project-docs/evidence/m6/deployed_borderline_visual_count_attempt11.cloud_logs.json)).
+  The orchestrator also caps its own model calls per request (`MAX_ORCHESTRATOR_LLM_CALLS`, default 60).
+- **Budgets used while building** (recorded in each milestone's evidence): M2 19 agent runs; M3 5 of 10
+  images; M4 11 Critic runs and 6 of 10 images in total; M5 6 of 8 Project Manager runs; M6 8 of 8
+  counted campaigns, 11 of 11 attempts and 32 of 36 images.
+- **Always-on cost:** the orchestrator on Vertex AI Agent Engine is billed while it is deployed, even
+  when idle. The Cloud Run specialists are deployed with `--min-instances=0` and scale to zero when
+  idle. Generated images stay in Cloud Storage until deleted. Run the teardown (see
+  [Running the App](#running-the-app)) when you are done.
 
 ## Known Limitations
 
