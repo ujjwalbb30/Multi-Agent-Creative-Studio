@@ -202,3 +202,10 @@ NEEDS_REVISION (urgency wording "now"; a vertical bar breaking the seamless back
 Copywriter and Designer revised; round 2: 10 / 10 APPROVED; PM and Notion ran. All three links correct.
 384.1 s, 6 images, 0 secret findings in the logs. The Critic approved a malformed hashtag
 (`#intentional living`). No more campaigns are run in M6.
+
+**Screenshots and CLI captures (before teardown).** The author's console screenshots in
+[screenshots/](screenshots/) cover the Cloud Run services list, the Critic's Security tab, the Agent
+Engine list and the Notion pages. Two items come from the CLI instead (read-only, masked):
+[cloud_run_iam_policies.md](cloud_run_iam_policies.md) (each service grants `roles/run.invoker` only to
+`cs-creative-director`; no public access) and [agent_engine_summary.md](agent_engine_summary.md)
+(engine name masked, region, creation date, service account, environment variable names without values).

@@ -8,7 +8,7 @@
 [![Built with Google ADK](https://img.shields.io/badge/built%20with-Google%20ADK-4285F4?logo=google&logoColor=white)](https://google.github.io/adk-docs/)
 [![Protocols: A2A + MCP](https://img.shields.io/badge/protocols-A2A%20%2B%20MCP-5f6368.svg)](https://github.com/a2aproject)
 
-> Build status / test coverage badges are intentionally omitted: this repository ships a pre-built static codelab and a teaching scaffold, so it has no CI pipeline or automated test suite (see [Intentionally not included](#intentionally-not-included)).
+> Build status / test coverage badges are intentionally omitted: this repository ships a pre-built static codelab and a teaching scaffold, so it has no CI pipeline; the offline test suites in `workshop/starter/scripts/test_m*_offline.py` run locally (see [Intentionally not included](#intentionally-not-included)).
 
 AI Creative Studio is a hands-on codelab and starter kit for building a **distributed, multimodal, multi-agent system**. You type one campaign idea, and six specialized agents collaborate over the network to return audience research, three caption variations, real generated images, a quality review, and a full project timeline. It is written for engineers who want to learn the modern Google agent stack by building a working system, not by reading slides.
 
@@ -32,6 +32,7 @@ The published codelab is live at **https://ani-in.github.io/Multi-Agent-Creative
 - [Sample Data and Things to Try](#sample-data-and-things-to-try)
 - [Customization](#customization)
 - [Known Limitations](#known-limitations)
+- [Future Work](#future-work)
 - [Troubleshooting](#troubleshooting)
 - [Project Structure](#project-structure)
 - [Security Notes](#security-notes)
@@ -110,8 +111,7 @@ This is a learning project first. It is for engineers and technical builders who
 
 This repository is deliberately a teaching scaffold, not a turnkey product. By design it does **not** ship:
 
-- A finished, runnable agent implementation. The files in `workshop/starter/agents/` contain guided `# TODO` markers; the deploy scripts and infrastructure are complete, but the agent logic is what you write by following the codelab.
-- A CI pipeline or automated test suite (hence no build or coverage badges).
+- A CI pipeline (hence no build or coverage badges). Offline test suites and deploy dry-runs run locally; see Installation.
 - A web frontend of its own. You interact through ADK's dev UI, the deployed Agent Engine, or `run_campaign.py`.
 - A persistence layer beyond Cloud Storage for images and optional Notion for tasks.
 
@@ -457,6 +457,17 @@ continues with "research unverified", or stops with "research failed".
 **Image links** written to Notion are signed URLs that expire after one hour. The orchestrator's gate
 fills `get_image_links` with the Designer's recorded `gs://` paths (in M6 the model once dropped the
 `campaign-images/` folder from a path, which produced a link to no object).
+
+## Future Work
+
+- **Targeted image revisions.** When the Critic flags one image, the Designer still regenerates all
+  three (seen in M6: one flagged image, six images generated). Pass the flagged concept names to the
+  Designer and regenerate only those, keeping the approved images.
+- **Rule checks in code where rules are measurable.** Caption length, required dates, hashtag counts,
+  banned phrases and malformed hashtags can be checked in code and fed to the Critic as facts; the
+  informational checker in `scripts/verify_m6.py` is a starting point.
+- **Strategist grounding.** Reduce the ungrounded rate (about 60%) and `TOO_MANY_TOOL_CALLS`, e.g. by
+  fewer, broader searches per call or a dedicated search tool.
 
 ## Troubleshooting
 
