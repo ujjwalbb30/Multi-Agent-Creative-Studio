@@ -30,14 +30,62 @@ A distributed multimodal multi-agent system for Instagram campaign generation:
 | Project Manager | Cloud Run | Timeline, tasks, and Notion sync via MCP |
 | Creative Director | Gemini Enterprise Agent Platform Runtime | Orchestrator that routes tasks via A2A |
 
-### How a campaign flows over A2A
+### Architecture
 
-Each specialist is an independent service with its own HTTPS endpoint. The Creative Director (deployed to Gemini Enterprise Agent Platform Runtime) calls them over the **A2A protocol** as remote agents, one step at a time, and only advances past the Critic once the review comes back `APPROVED`. The Project Manager optionally syncs the resulting tasks to Notion through an MCP toolset.
+The Creative Director runs on Agent Engine and calls the five specialists on Cloud Run over **A2A**,
+each request carrying a Google ID token (the services are IAM-only, one service account each). A code
+gate around every call enforces the order, sends only an approved campaign to the Project Manager, and
+stops after 2 revision rounds. The Project Manager syncs tasks to Notion through **MCP**.
+
+```mermaid
+flowchart TD
+    U(["User: one campaign brief"]) --> CD
+
+    subgraph AE["Vertex AI Agent Engine"]
+        CD{{"Creative Director (orchestrator)<br/>campaign gate: call order, verdict, round cap"}}
+    end
+
+    subgraph CRUN["Cloud Run: IAM-only services, one service account each"]
+        BS["Brand Strategist<br/>research with Google Search"]
+        CW["Copywriter<br/>3 captions with an ADK Skill"]
+        DS["Designer<br/>one image per caption"]
+        CR["Critic<br/>POSTS and VISUALS verdict"]
+        PM["Project Manager<br/>timeline and tasks"]
+    end
+
+    CD -- "A2A + Google ID token" --> BS
+    CD -- "A2A + Google ID token" --> CW
+    CD -- "A2A + Google ID token" --> DS
+    CD -- "A2A + Google ID token" --> CR
+    CR --> V{"Critic's verdict"}
+    V -- "NEEDS_REVISION, rounds left" --> REV["Revise the Copywriter and/or the Designer<br/>with the Critic's feedback, then review again"]
+    REV --> CR
+    V -- "NEEDS_REVISION, cap of 2 rounds reached" --> NA(["NOT APPROVED<br/>Project Manager not called"])
+    V -- "APPROVED for the current captions and images" --> SEND["Send to the Project Manager"]
+    SEND -- "A2A + Google ID token" --> PM
+    PM --> OUT(["Campaign: research, captions, images,<br/>review and timeline"])
+
+    subgraph EXT["External services"]
+        VT["Vertex AI Gemini<br/>text model"]
+        VI["Vertex AI Gemini<br/>image model"]
+        GCS[("Cloud Storage<br/>generated images")]
+        NO["Notion<br/>projects and tasks"]
+    end
+
+    DS -- "generate_image tool" --> VI
+    DS -- "upload, return gs:// URI" --> GCS
+    CR -- "review_image reads gs:// URI" --> GCS
+    PM -- "MCP" --> NO
+    AE -. "all agents use the text model" .-> VT
+    CRUN -.-> VT
+```
+
+### How a campaign flows over A2A
 
 ```mermaid
 sequenceDiagram
     actor User
-    participant CD as Creative Director (Agent Runtime)
+    participant CD as Creative Director (Agent Engine)
     participant BS as Brand Strategist
     participant CW as Copywriter
     participant DS as Designer
@@ -45,23 +93,34 @@ sequenceDiagram
     participant PM as Project Manager
 
     User->>CD: Campaign brief
-    CD->>BS: A2A: research audience & trends
-    BS-->>CD: Insights
-    CD->>CW: A2A: write captions (ADK Skill)
-    CW-->>CD: Posts
-    CD->>DS: A2A: generate visuals
-    DS-->>CD: Image URIs (GCS)
-    CD->>CR: A2A: review copy & visuals
-    CR-->>CD: Score (APPROVED / NEEDS_REVISION)
-    opt If NEEDS_REVISION
-        CD->>CW: A2A: revise posts with feedback
-        CW-->>CD: Revised posts
-        CD->>CR: A2A: re-review
-        CR-->>CD: APPROVED
+    Note over CD,PM: Every call below is A2A with a Google ID token to an IAM-only Cloud Run service
+    CD->>BS: Research audience, competitors and trends
+    BS-->>CD: Research
+    CD->>CW: Write 3 captions (brief appended verbatim)
+    CW-->>CD: Captions
+    CD->>DS: Create one image per caption
+    DS-->>CD: One gs:// URI per concept
+    CD->>CR: Review the exact captions and the current images
+    CR-->>CD: Verdict for POSTS and VISUALS
+    loop At most 2 revision rounds, while the verdict is NEEDS_REVISION
+        opt POSTS need revision
+            CD->>CW: Revise with the Critic's feedback
+            CW-->>CD: Revised captions
+        end
+        opt VISUALS need revision
+            CD->>DS: Revise with the Critic's feedback
+            DS-->>CD: New gs:// URIs
+        end
+        CD->>CR: Review the revised work
+        CR-->>CD: Verdict
     end
-    CD->>PM: A2A: build timeline (optional Notion via MCP)
-    PM-->>CD: Campaign plan
-    CD-->>User: Complete Instagram campaign
+    alt APPROVED for the current captions and images
+        CD->>PM: Build the timeline (Notion via MCP)
+        PM-->>CD: Timeline
+        CD-->>User: Complete campaign
+    else Still NEEDS_REVISION after 2 rounds
+        CD-->>User: NOT APPROVED with the last verdict, Project Manager not called
+    end
 ```
 
 ### Workshop Details
