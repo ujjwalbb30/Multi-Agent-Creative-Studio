@@ -195,6 +195,13 @@ flowchart TD
     CRUN -.-> VT
 ```
 
+The same architecture rendered with [Archify](https://github.com/tt-a1i/archify) from a generic
+description (no project identifiers). The gate conditions sit on the links: revisions at most 2 rounds,
+the Project Manager only if APPROVED, otherwise NOT APPROVED back to the user. Interactive version:
+[`project-docs/architecture/creative-studio-architecture.html`](project-docs/architecture/creative-studio-architecture.html).
+
+![Architecture rendered with Archify](project-docs/architecture/creative-studio-architecture.png)
+
 **One campaign over A2A (request, response, and the revision loop with its cap):**
 
 ```mermaid
