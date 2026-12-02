@@ -14,6 +14,8 @@ AI Creative Studio is a hands-on codelab and starter kit for building a **distri
 
 The published codelab is live at **https://ani-in.github.io/Multi-Agent-Creative-Studio/**.
 
+**Architecture at a glance:** see the [architecture diagram](#architecture): the orchestrator on Agent Engine, five specialists on IAM-only Cloud Run over authenticated A2A, the Critic's verdict gate with a 2-round revision cap, and Vertex AI, Cloud Storage and Notion (MCP).
+
 ## Table of Contents
 
 - [The Problem](#the-problem)
@@ -148,22 +150,52 @@ Output (one run):
 
 Six agents collaborate. Five specialists run as independent A2A services on Cloud Run; the Creative Director orchestrator runs on Vertex AI Agent Engine and calls each specialist as a remote tool.
 
-**High-level pipeline (and the Critic revision loop):**
+**High-level architecture (hosting, authenticated A2A, the Critic's verdict gate and external services):**
 
 ```mermaid
 flowchart TD
-    U(["User brief: one campaign idea"]) --> CD{{"Creative Director (orchestrator)"}}
-    CD --> BS["Brand Strategist<br/>audience and competitor research"]
-    BS --> CW["Copywriter<br/>3 caption variations (uses an ADK Skill)"]
-    CW --> DS["Designer<br/>visual concepts plus Gemini image to GCS"]
-    DS --> CR{"Critic<br/>review copy and visuals"}
-    CR -->|NEEDS_REVISION| RV["Revise: re-run<br/>Copywriter / Designer with feedback"]
-    RV --> CR
-    CR -->|APPROVED| PM["Project Manager<br/>timeline, tasks, optional Notion via MCP"]
-    PM --> OUT(["Complete Instagram campaign"])
+    U(["User: one campaign brief"]) --> CD
+
+    subgraph AE["Vertex AI Agent Engine"]
+        CD{{"Creative Director (orchestrator)<br/>campaign gate: call order, verdict, round cap"}}
+    end
+
+    subgraph CRUN["Cloud Run: IAM-only services, one service account each"]
+        BS["Brand Strategist<br/>research with Google Search"]
+        CW["Copywriter<br/>3 captions with an ADK Skill"]
+        DS["Designer<br/>one image per caption"]
+        CR["Critic<br/>POSTS and VISUALS verdict"]
+        PM["Project Manager<br/>timeline and tasks"]
+    end
+
+    CD -- "A2A + Google ID token" --> BS
+    CD -- "A2A + Google ID token" --> CW
+    CD -- "A2A + Google ID token" --> DS
+    CD -- "A2A + Google ID token" --> CR
+    CR --> V{"Critic's verdict"}
+    V -- "NEEDS_REVISION, rounds left" --> REV["Revise the Copywriter and/or the Designer<br/>with the Critic's feedback, then review again"]
+    REV --> CR
+    V -- "NEEDS_REVISION, cap of 2 rounds reached" --> NA(["NOT APPROVED<br/>Project Manager not called"])
+    V -- "APPROVED for the current captions and images" --> SEND["Send to the Project Manager"]
+    SEND -- "A2A + Google ID token" --> PM
+    PM --> OUT(["Campaign: research, captions, images,<br/>review and timeline"])
+
+    subgraph EXT["External services"]
+        VT["Vertex AI Gemini<br/>text model"]
+        VI["Vertex AI Gemini<br/>image model"]
+        GCS[("Cloud Storage<br/>generated images")]
+        NO["Notion<br/>projects and tasks"]
+    end
+
+    DS -- "generate_image tool" --> VI
+    DS -- "upload, return gs:// URI" --> GCS
+    CR -- "review_image reads gs:// URI" --> GCS
+    PM -- "MCP" --> NO
+    AE -. "all agents use the text model" .-> VT
+    CRUN -.-> VT
 ```
 
-**One key operation over A2A (request, response, and the revision loop):**
+**One campaign over A2A (request, response, and the revision loop with its cap):**
 
 ```mermaid
 sequenceDiagram
@@ -176,28 +208,41 @@ sequenceDiagram
     participant PM as Project Manager
 
     User->>CD: Campaign brief
-    CD->>BS: A2A: research audience and trends
-    BS-->>CD: Insights
-    CD->>CW: A2A: write 3 captions (ADK Skill)
-    CW-->>CD: Posts
-    CD->>DS: A2A: generate visuals
-    DS-->>CD: Image URIs (GCS)
-    CD->>CR: A2A: review copy and visuals
-    CR-->>CD: Score (APPROVED / NEEDS_REVISION)
-    opt If NEEDS_REVISION
-        CD->>CW: A2A: revise posts with feedback
-        CW-->>CD: Revised posts
-        CD->>CR: A2A: re-review
-        CR-->>CD: APPROVED
+    Note over CD,PM: Every call below is A2A with a Google ID token to an IAM-only Cloud Run service
+    CD->>BS: Research audience, competitors and trends
+    BS-->>CD: Research
+    CD->>CW: Write 3 captions (brief appended verbatim)
+    CW-->>CD: Captions
+    CD->>DS: Create one image per caption
+    DS-->>CD: One gs:// URI per concept
+    CD->>CR: Review the exact captions and the current images
+    CR-->>CD: Verdict for POSTS and VISUALS
+    loop At most 2 revision rounds, while the verdict is NEEDS_REVISION
+        opt POSTS need revision
+            CD->>CW: Revise with the Critic's feedback
+            CW-->>CD: Revised captions
+        end
+        opt VISUALS need revision
+            CD->>DS: Revise with the Critic's feedback
+            DS-->>CD: New gs:// URIs
+        end
+        CD->>CR: Review the revised work
+        CR-->>CD: Verdict
     end
-    CD->>PM: A2A: build timeline (optional Notion via MCP)
-    PM-->>CD: Campaign plan
-    CD-->>User: Complete Instagram campaign
+    alt APPROVED for the current captions and images
+        CD->>PM: Build the timeline (Notion via MCP)
+        PM-->>CD: Timeline
+        CD-->>User: Complete campaign
+    else Still NEEDS_REVISION after 2 rounds
+        CD-->>User: NOT APPROVED with the last verdict, Project Manager not called
+    end
 ```
 
-A detailed infrastructure diagram (Cloud Run, Agent Engine, Cloud Storage, Secret Manager, Google Search, and the Notion MCP server) is included as an image:
+The infrastructure diagram below is the **original workshop reference** from the upstream codelab. It
+predates this project's changes: it shows unauthenticated A2A links and no verdict gate or round cap.
+The two Mermaid diagrams above describe the current design.
 
-![System architecture](workshop/diagrams/ai-creative-studio-architecture.svg)
+![Original workshop architecture](workshop/diagrams/ai-creative-studio-architecture.svg)
 
 There is no separate `docs/architecture.md`; the diagrams above and the [Code Walkthrough](#code-walkthrough) are the architecture reference.
 
