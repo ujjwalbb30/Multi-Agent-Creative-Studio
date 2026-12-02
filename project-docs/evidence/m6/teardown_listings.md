@@ -34,3 +34,9 @@
   - roles/logging.logWriter -> deleted:serviceAccount:cs-designer@<GOOGLE_CLOUD_PROJECT>.iam.gserviceaccount.com?uid=…7830
   - roles/logging.logWriter -> deleted:serviceAccount:cs-project-manager@<GOOGLE_CLOUD_PROJECT>.iam.gserviceaccount.com?uid=…9750
   - roles/serviceusage.serviceUsageConsumer -> deleted:serviceAccount:cs-creative-director@<GOOGLE_CLOUD_PROJECT>.iam.gserviceaccount.com?uid=…6705
+
+## Project IAM after cleanup (read-only, masked), captured 2026-12-02T04:19Z
+
+- Bindings for cs-* members (deleted or not): 0
+- Bindings for any deleted principal: 0
+- Policy bindings in total: 9 (roles only, members not listed)

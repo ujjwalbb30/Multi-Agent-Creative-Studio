@@ -241,6 +241,6 @@ three buckets (images, agent staging, run sources), the three Notion secrets and
 accounts were deleted. [teardown_listings.md](teardown_listings.md) (read-only, masked, afterwards):
 0 Cloud Run services, 0 Agent Engines, 0 Artifact Registry repositories, 0 buckets, 0 secrets, 0 `cs-*`
 service accounts; 14 project IAM bindings left for the deleted accounts (`deleted:serviceAccount:cs-…`),
-removed separately after approval. Masking fixes made here: Agent Engine IDs in `reasoningEngines/…`
+removed after approval with 14 `gcloud projects remove-iam-policy-binding` commands; the listing afterwards shows 0 bindings for `cs-*` members and 0 for any deleted principal. Masking fixes made here: Agent Engine IDs in `reasoningEngines/…`
 paths and local home folders are now masked by `mask_output.py` and flagged by `check_secrets.py`; six
 earlier console files that still contained the local home path were re-masked.
