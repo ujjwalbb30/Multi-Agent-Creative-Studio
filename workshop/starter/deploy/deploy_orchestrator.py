@@ -148,6 +148,9 @@ def deploy_orchestrator(auto_deploy_specialists=False, update_resource_name=None
         raise RuntimeError("GEMINI_MODEL is not set; it is required (no hardcoded fallback).")
     if not DRY_RUN:
         init_vertex_ai()
+    else:
+        # Settings only (no network call, no credentials): AdkApp needs a project to be configured.
+        vertexai.init(project=PROJECT_ID, location=LOCATION)
 
     # Import the app from agent.py
     sys.path.insert(0, str(project_root / "agents"))
@@ -478,7 +481,8 @@ def main():
             print(
                 f'python3 {__file__} --action cleanup --resource_name "{resource_name}"'
             )
-        except Exception:
+        except Exception as e:
+            print(f"\nError: {type(e).__name__}: {e}")
             print("\n\n" + "=" * 70)
             print("CONCLUSION:")
             print("=" * 70)

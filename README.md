@@ -248,6 +248,11 @@ cp .env.example .env
 # Authenticate gcloud for Application Default Credentials
 gcloud auth application-default login
 
+# Check the setup offline (no cloud calls): unit tests and deploy dry-runs
+uv run python scripts/test_m6_offline.py
+uv run python deploy/deploy_all_specialists.py --dry-run
+uv run python deploy/deploy_orchestrator.py --action deploy --dry-run
+
 # Run the agents in ADK's dev UI
 uv run adk web agents --allow_origins='*'
 ```
@@ -305,8 +310,8 @@ At deploy time the three `NOTION_*` values are written to **Secret Manager** as 
 
 | Knob | Where to change it |
 |---|---|
-| Text model for all agents | `GEMINI_MODEL` in `.env` (code fallback is `gemini-2.5-flash` in each `agent.py`) |
-| Image model | `GEMINI_IMAGE_MODEL` in `.env`; default `gemini-3.1-flash-image` at `designer/image_gen_tool.py:L39` |
+| Text model for all agents | `GEMINI_MODEL` in `.env` (required: there is no code fallback; agents fail at start without it) |
+| Image model | `GEMINI_IMAGE_MODEL` in `.env` (required: the Designer's tool returns an error without it) |
 | Retry attempts and backoff | `agents/<specialist>/retry.py` (`attempts=3`); `agents/creative_director/retry.py` (`attempts=5`) |
 | Orchestrator generation limits | inline `GenerateContentConfig` at `creative_director/agent.py:L73-L81` (`max_output_tokens`, `temperature`, `timeout`) |
 | Revision-loop behavior | the orchestrator instruction `SYSTEM_INSTRUCTION_TEMPLATE` at `creative_director/prompt.py:L7-L543` |
@@ -333,13 +338,13 @@ cd Multi-Agent-Creative-Studio/workshop/starter
 
 # 1) Deploy the 5 specialists to Cloud Run (sequential, to respect Cloud Build quota).
 #    Writes the *_AGENT_URL values back into .env.
-python3 deploy/deploy_all_specialists.py
+uv run python deploy/deploy_all_specialists.py
 
 # 2) Deploy the Creative Director orchestrator to Vertex AI Agent Engine.
 #    Writes AGENT_ENGINE_ID and AGENT_ENGINE_RESOURCE_NAME back into .env.
-python3 deploy/deploy_orchestrator.py --action deploy
+uv run python deploy/deploy_orchestrator.py --action deploy
 #    Or do both in one shot:
-python3 deploy/deploy_orchestrator.py --action deploy --auto-deploy-specialists
+uv run python deploy/deploy_orchestrator.py --action deploy --auto-deploy-specialists
 
 # 3) Run an end-to-end campaign against the deployed orchestrator.
 uv run run_campaign.py
@@ -360,18 +365,18 @@ This repository is the starter for a guided codelab. The recommended path:
 3. **Build the agents.** Each `agents/<name>/agent.py` has numbered `# TODO` comments. Fill them in as the codelab directs: write the Brand Strategist instruction and add `google_search`; load the `instagram-copywriting` Skill into the Copywriter; implement the Designer's image-generation tool body; implement the Critic's image review; write the Project Manager instruction and optional Notion MCP toolset; and wire the Creative Director's remote A2A agents.
 4. **Run a specialist locally** to check it: `uv run adk web agents --allow_origins='*'`.
 5. **Deploy.** Run the two deploy scripts (see [Running the App](#running-the-app)).
-6. **Generate a campaign.** `uv run run_campaign.py`, or `python3 deploy/deploy_orchestrator.py --action test`.
+6. **Generate a campaign.** `uv run run_campaign.py`, or `uv run python deploy/deploy_orchestrator.py --action test`.
 7. **(Optional) Inspect A2A.** Run `bash workshop/setup_inspector.sh` to set up the A2A Inspector and view each deployed agent's card.
 
 ## Code Walkthrough
 
 All paths below are relative to `workshop/starter/`. Line ranges match the current code.
 
-**Specialist agents (`agents/<name>/agent.py`).** Each specialist is an ADK `Agent` exported as `root_agent`, defaulting to the `GEMINI_MODEL` env value (code fallback `gemini-2.5-flash`), and ending with an A2A server bootstrap in its `__main__` block.
+**Specialist agents (`agents/<name>/agent.py`).** Each specialist is an ADK `Agent` exported as `root_agent`, using the `GEMINI_MODEL` env value (required, no code fallback), and ending with an A2A server bootstrap in its `__main__` block.
 
 - **Brand Strategist** (`brand_strategist/agent.py`, 69 lines): research-only agent; `root_agent` at `agent.py:L42-L49`, intended to use the `google_search` tool. A2A bootstrap at `agent.py:L54-L69`.
 - **Copywriter** (`copywriter/agent.py`, 67 lines): writes three caption variations; system instruction at `agent.py:L24-L35`, `root_agent` at `agent.py:L37-L44`. It loads the `instagram-copywriting` Skill as a `SkillToolset`.
-- **Designer** (`designer/agent.py`, 86 lines): system instruction at `agent.py:L18-L51`; registers `FunctionTool(func=generate_image)`. The tool itself, `generate_image`, is at `designer/image_gen_tool.py:L11-L101` and calls the image model (default `gemini-3.1-flash-image`, `image_gen_tool.py:L39`), then uploads to GCS and returns a `gcs_uri`.
+- **Designer** (`designer/agent.py`, 86 lines): system instruction at `agent.py:L18-L51`; registers `FunctionTool(func=generate_image)`. The tool itself, `generate_image`, is at `designer/image_gen_tool.py:L11-L101` and calls the image model named in `GEMINI_IMAGE_MODEL`, then uploads to GCS and returns a `gcs_uri`.
 - **Critic** (`critic/agent.py`, 115 lines): system instruction at `agent.py:L18-L77` defines the 1 to 10 rubric and the parseable `POSTS / VISUALS / OVERALL` output; registers `FunctionTool(func=review_image)`. The reviewer, `review_image`, is at `critic/image_review_tool.py:L31-L99` and uses Gemini with a forced structured-JSON response (pydantic models at `image_review_tool.py:L10-L28`).
 - **Project Manager** (`project_manager/agent.py`, 185 lines): built by `create_project_manager_agent()` (`agent.py:L120-L163`), which chooses a no-Notion branch or a Notion-MCP branch. The `after_tool_callback` `handle_notion_error` (`agent.py:L20-L57`) rewrites Notion 400/404 errors into recovery hints. Instruction builder `get_system_instruction` is at `agent.py:L60-L117`.
 
@@ -399,7 +404,7 @@ Reference material the Copywriter draws on lives in `agents/copywriter/skills/in
 
 | You want to | Change |
 |---|---|
-| Use a different text or image model | `GEMINI_MODEL` / `GEMINI_IMAGE_MODEL` in `.env` (image default at `designer/image_gen_tool.py:L39`) |
+| Use a different text or image model | `GEMINI_MODEL` / `GEMINI_IMAGE_MODEL` in `.env` (both required) |
 | Change how many caption variations are produced or their tone | `agents/copywriter/skills/instagram-copywriting/SKILL.md` |
 | Tune the revision loop (limits, when to re-run whom) | `agents/creative_director/prompt.py:L7-L543` |
 | Adjust the Critic's scoring rubric or output format | `agents/critic/agent.py:L18-L77` |
