@@ -14,6 +14,8 @@ AI Creative Studio is a hands-on codelab and starter kit for building a **distri
 
 The published codelab is live at **https://ani-in.github.io/Multi-Agent-Creative-Studio/**.
 
+**Project story and reading guide:** [project-docs/README.md](project-docs/README.md): milestones, incidents, decisions, rubric map and evidence.
+
 **Architecture at a glance:** see the [architecture diagram](#architecture): the orchestrator on Agent Engine, five specialists on IAM-only Cloud Run over authenticated A2A, the Critic's verdict gate with a 2-round revision cap, and Vertex AI, Cloud Storage and Notion (MCP).
 
 ## Table of Contents
