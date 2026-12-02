@@ -9,7 +9,7 @@ Cases:
   deployed_borderline_abstract (step 2) abstract product: visuals cannot use screens or text;
                                aims to need a revision round
 
-Budgets (across M6): 7 counted campaign runs, at most 11 attempts in total; 36 images, and the
+Budgets (across M6): 8 counted campaign runs, at most 11 attempts in total; 36 images, and the
 script stops and reports once 33 M6 images have been used. A run that stops before the Designer
 with 0 images is logged but not counted against the 5. Images are counted from the bucket listing (objects created
 under campaign-images/ during each run). Runs rejected with HTTP 403 are not counted.
@@ -48,7 +48,7 @@ load_dotenv(STARTER_DIR / ".env")
 
 import mask_output  # noqa: E402
 
-CAMPAIGN_BUDGET = 7
+CAMPAIGN_BUDGET = 8
 ATTEMPT_CAP = 11
 IMAGE_BUDGET = 36
 IMAGE_STOP_AT = 33

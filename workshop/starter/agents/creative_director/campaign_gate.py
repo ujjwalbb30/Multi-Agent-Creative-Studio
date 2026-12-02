@@ -207,8 +207,37 @@ def _revision_block(verdict: dict, agent: str, round_no: int) -> str:
     return block + (f"\n{DESIGN_CONSTRAINTS}" if agent == DESIGNER else "")
 
 
+IMAGE_LINKS_TOOL = "get_image_links"
+
+
+def recorded_image_uris(ctx) -> list[str]:
+    """gs:// URIs from the Designer's latest reply that listed images (the current image version)."""
+    design = [o for o in outputs(ctx, DESIGNER) if o.get("gcs_uris")]
+    return list(design[-1]["gcs_uris"]) if design else []
+
+
+def fill_image_link_paths(args: dict[str, Any], ctx) -> None:
+    """get_image_links signs whatever paths it gets; use the Designer's recorded URIs instead.
+
+    In M6 attempt 10 the orchestrator model dropped `campaign-images/` from one URI when calling
+    get_image_links, so that signed link (also sent to the PM and Notion) pointed at no object.
+    With no recorded Designer output the model's list is left as it is.
+    """
+    recorded = recorded_image_uris(ctx)
+    if not recorded:
+        return
+    given = list(args.get("gcs_uris") or [])
+    if given != recorded:
+        logger.warning("get_image_links: replaced %d model-supplied path(s) with %d recorded Designer URI(s)",
+                       len(given), len(recorded))
+    args["gcs_uris"] = recorded
+
+
 def gate_before_tool(tool: BaseTool, args: dict[str, Any], tool_context: ToolContext) -> Optional[dict]:
     name = tool.name
+    if name == IMAGE_LINKS_TOOL:
+        fill_image_link_paths(args, tool_context)
+        return None
     if name not in SPECIALISTS:
         return None
     ctx = tool_context

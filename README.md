@@ -431,8 +431,25 @@ of the same request succeeded, so it is intermittent.
 | Error reply (A2A default error text, empty, or "Research failed (...)") | Re-asked once; this uses one of the 2 re-asks, so at most 3 Strategist calls |
 | Error again after that re-ask | Campaign stops with "research failed"; the gate blocks the Copywriter |
 
-Other limitations: the Critic estimates caption character counts (a caption only slightly over a
-limit may pass); image links written to Notion are signed URLs that expire after one hour.
+**The Critic is a model judging against rules, not a rule checker.** Known misses in M6:
+- It estimates caption character counts (in one check it said ~670/~600/~550 for captions of
+  642/623/680 characters), so a caption only slightly over a length limit may pass.
+- It approved banned-tone wording before it was given concrete examples ("Secure a spot in our
+  founding cohort today") and still approved milder wording after ("Spaces are open").
+- It gave VISUALS 10/10 to a set where one image was lit from the right although the brief required
+  daylight from the left, and wrote that all images met that rule. Object count, colours and
+  background were judged correctly in the same run.
+What helps: the gate sends the Critic the brief and the exact captions verbatim, brief visual rules
+go word for word into the image review and cap a broken image at 6, and `scripts/verify_m6.py` runs
+an informational code checker for the format rules it can measure (length, date, hashtags, phrases).
+
+**Strategist reliability, in short:** about 60% of Strategist answers are ungrounded and
+`TOO_MANY_TOOL_CALLS` happens intermittently; see the table above for how the orchestrator re-asks,
+continues with "research unverified", or stops with "research failed".
+
+**Image links** written to Notion are signed URLs that expire after one hour. The orchestrator's gate
+fills `get_image_links` with the Designer's recorded `gs://` paths (in M6 the model once dropped the
+`campaign-images/` folder from a path, which produced a link to no object).
 
 ## Troubleshooting
 

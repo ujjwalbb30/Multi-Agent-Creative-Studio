@@ -185,7 +185,7 @@ attempt 5 returned VISUALS NEEDS_REVISION 1/10 naming four broken rules
 ([critic_direct_check.md](critic_direct_check.md)). The code checker (informational) now also lists "spaces".
 
 **deployed_borderline_visual_count (attempt 10, the last): clean pass, 13/13, no revision.** Run by the
-author ([evidence](deployed_borderline_visual_count.md), [console](deployed_borderline_visual_count.console.txt)).
+author ([evidence](deployed_borderline_visual_count_attempt10.md), [console](deployed_borderline_visual_count_attempt10.console.txt)).
 POSTS 7 / VISUALS 10 APPROVED. Plainly: the Critic gave VISUALS 10/10 although image 2 is lit from the
 right, breaking the brief's "soft daylight from the left" rule; the other rules (two objects, teal mug,
 non-teal natural object, no text or logo) are met. The third image link in the summary is broken (the

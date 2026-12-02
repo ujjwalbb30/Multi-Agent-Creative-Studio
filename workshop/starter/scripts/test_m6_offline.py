@@ -687,6 +687,40 @@ def test_brief_in_requests() -> None:
            and "NEEDS_REVISION with a Score" in critic_agent.SYSTEM_INSTRUCTION)
 
 
+# ------------------------------------------------------------ get_image_links paths from the Designer's output
+
+
+def test_image_link_paths() -> None:
+    good = ["gs://test-bucket/campaign-images/caption1_river_stone-52c42baa.png",
+            "gs://test-bucket/campaign-images/caption2_wooden_spoon-8509f1c3.png",
+            "gs://test-bucket/campaign-images/caption3_pinecone-9b06068c.png"]
+    c = Campaign()
+    c.call("brand_strategist", output="research")
+    c.call("copywriter", output="captions")
+    c.call("designer", output="GENERATED IMAGES:\n" + "\n".join(f"- c{i}: {u}" for i, u in enumerate(good, 1)))
+    links = Tool("get_image_links")
+    dropped = {"gcs_uris": good[:2] + ["gs://test-bucket/caption3_pinecone-9b06068c.png"]}  # the attempt-10 bug
+    expect("get_image_links is never blocked by the gate", gate.gate_before_tool(links, dropped, Ctx(c.state)) is None)
+    expect("model path with the folder dropped is replaced by the Designer's recorded URI", dropped["gcs_uris"] == good)
+    same = {"gcs_uris": list(good)}
+    gate.gate_before_tool(links, same, Ctx(c.state))
+    expect("correct model paths stay intact (same list, same order)", same["gcs_uris"] == good)
+    partial = {"gcs_uris": good[:1]}
+    gate.gate_before_tool(links, partial, Ctx(c.state))
+    expect("a partial list is completed to all current images", partial["gcs_uris"] == good)
+    c.call("critic", output=verdict_text(vis="5/10"))
+    v2 = "gs://test-bucket/campaign-images/caption1_v2-aaaaaaaa.png"
+    c.call("designer", output=f"GENERATED IMAGES:\n- c1: {v2}")
+    after = {"gcs_uris": list(good)}
+    gate.gate_before_tool(links, after, Ctx(c.state))
+    expect("after a revision the links follow the latest image version", after["gcs_uris"] == [v2])
+    empty = Campaign()
+    own = {"gcs_uris": ["gs://test-bucket/campaign-images/x.png"]}
+    gate.gate_before_tool(links, own, Ctx(empty.state))
+    expect("no recorded Designer output: model's list left unchanged", own["gcs_uris"] == ["gs://test-bucket/campaign-images/x.png"])
+    expect("orchestrator wires the gate as its before-tool callback", cd.root_agent.before_tool_callback is gate.gate_before_tool)
+
+
 # ------------------------------------------------------------ deploy-time packaging (regression)
 
 PICKLE_CHILD = r'''
@@ -719,6 +753,19 @@ async def main():
         async for _ in llm.generate_content_async(LlmRequest(model=llm.model)):
             pass
     print("MODELS", seen)
+
+    class S(dict):
+        def to_dict(self):
+            return dict(self)
+    class C:
+        def __init__(self, st):
+            self.state, self.invocation_id, self.function_call_id, self.user_content = st, "inv", "c", None
+    ok = "gs://b/campaign-images/caption3_pinecone-9b06068c.png"
+    st = S({gate.OUT_PREFIX + "inv:0001:c": {"agent": "designer", "t": 1, "chars": 9, "gcs_uris": [ok]}})
+    args = {"gcs_uris": ["gs://b/caption3_pinecone-9b06068c.png"]}
+    tool = tools["get_image_links"]
+    blocked = app.root_agent.before_tool_callback(tool, args, C(st))
+    print("LINKS", blocked is None and args["gcs_uris"] == [ok])
 
 asyncio.run(main())
 '''
@@ -758,6 +805,8 @@ def test_deploy_packaging() -> None:
     expect("model name comes from the engine for the agent and the compaction summarizer",
            "MODELS ['engine-model', 'engine-model']" in out,
            next((l for l in out.splitlines() if l.startswith("MODELS")), proc.stderr[-200:]))
+    expect("pickled orchestrator: get_image_links paths replaced by the recorded Designer URIs", "LINKS True" in out,
+           proc.stderr[-200:] if "LINKS" not in out else "")
 
 
 # ------------------------------------------------------------ specialists
@@ -822,6 +871,8 @@ async def main() -> int:
     await test_reask()
     print("== A2A auth and wiring")
     await test_auth_and_wiring()
+    print("== get_image_links paths")
+    test_image_link_paths()
     print("== scripted revision-loop demo")
     test_demo_revision_loop()
     print("== Critic visual rules in image review")
