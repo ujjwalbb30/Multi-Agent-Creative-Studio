@@ -3,8 +3,8 @@
 > Turn a single prompt into a complete Instagram campaign with a team of collaborating AI agents, built on Google's ADK, the A2A protocol, MCP, Cloud Run, and Vertex AI Agent Engine.
 
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
-[![Codelab: live](https://img.shields.io/badge/codelab-live-success.svg)](https://ani-in.github.io/Multi-Agent-Creative-Studio/)
-[![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)](https://github.com/ANI-IN/Multi-Agent-Creative-Studio)
+[![Upstream codelab: live](https://img.shields.io/badge/upstream%20codelab-live-success.svg)](https://ani-in.github.io/Multi-Agent-Creative-Studio/)
+[![Python 3.11 or 3.12](https://img.shields.io/badge/Python-3.11%20%7C%203.12-3776AB?logo=python&logoColor=white)](https://github.com/ujjwalbb30/Multi-Agent-Creative-Studio)
 [![Built with Google ADK](https://img.shields.io/badge/built%20with-Google%20ADK-4285F4?logo=google&logoColor=white)](https://google.github.io/adk-docs/)
 [![Protocols: A2A + MCP](https://img.shields.io/badge/protocols-A2A%20%2B%20MCP-5f6368.svg)](https://github.com/a2aproject)
 
@@ -12,7 +12,7 @@
 
 AI Creative Studio is a hands-on codelab and starter kit for building a **distributed, multimodal, multi-agent system**. You type one campaign idea, and six specialized agents collaborate over the network to return audience research, three caption variations, real generated images, a quality review, and a full project timeline. It is written for engineers who want to learn the modern Google agent stack by building a working system, not by reading slides.
 
-The published codelab is live at **https://ani-in.github.io/Multi-Agent-Creative-Studio/**.
+The original workshop codelab is published by the upstream project at **https://ani-in.github.io/Multi-Agent-Creative-Studio/** (the "Upstream codelab" badge links there as an acknowledgment). This repository, [ujjwalbb30/Multi-Agent-Creative-Studio](https://github.com/ujjwalbb30/Multi-Agent-Creative-Studio), is a fork that extends it.
 
 **Project story and reading guide:** [project-docs/README.md](project-docs/README.md): milestones, incidents, decisions, rubric map and evidence.
 
@@ -285,7 +285,7 @@ There is no separate `docs/architecture.md`; the diagrams above and the [Code Wa
 - **[`uv`](https://docs.astral.sh/uv/)** for dependency management (`uv sync`, `uv run`).
 - **Google Cloud CLI (`gcloud`)**, authenticated, with a project that has **billing enabled**.
 - **A Google Cloud project** with these APIs enabled: Vertex AI, Cloud Run, Cloud Storage, Secret Manager, and Artifact Registry. New to Google Cloud? The [Free Trial](https://cloud.google.com/free) grants $300 in credits (a card is required to verify the trial; you are not charged during it).
-- **IAM:** Owner or Editor on the project is sufficient for the workshop.
+- **IAM:** Owner on the project. The deploy script creates one service account per service and grants IAM roles (including `roles/run.invoker` on each specialist), which Editor alone cannot do.
 - **Node.js and npm** if you want the Notion MCP integration (the Project Manager's Dockerfile installs `@notionhq/notion-mcp-server`) or the A2A Inspector.
 - **(Optional) A Notion account and integration token** to see the MCP project-tracking integration.
 
@@ -296,7 +296,7 @@ The application code lives in `workshop/starter/`. Clone the repo and work from 
 ### Local (virtual environment via `uv`)
 
 ```bash
-git clone https://github.com/ANI-IN/Multi-Agent-Creative-Studio.git
+git clone https://github.com/ujjwalbb30/Multi-Agent-Creative-Studio.git
 cd Multi-Agent-Creative-Studio/workshop/starter
 
 # Install dependencies into a managed virtual environment
@@ -337,16 +337,18 @@ For the full managed deployment (Cloud Run plus Agent Engine), see [Running the 
 
 ## Configuration
 
-Configuration is driven by `workshop/starter/.env` (copied from `.env.example`). The deploy scripts load it via `deploy/env_utils.py` (`load_env_file`, `env_utils.py:L27-L68`) and require at minimum a project and a region (`validate_required_vars`, `env_utils.py:L71-L92`).
+Configuration is driven by `workshop/starter/.env` (copied from `.env.example`). The deploy scripts load it via `deploy/env_utils.py` (`load_env_file`) and require at minimum a project and a region (`validate_required_vars`).
+
+The **Sensitive** column uses three values: **Secret** (never commit or print), **Identifier** (not secret, but kept out of public output and evidence; masked by `scripts/mask_output.py`) and **No**.
 
 | Variable | Configures | Default in `.env.example` | Sensitive |
 |---|---|---|---|
-| `GOOGLE_CLOUD_PROJECT` | GCP project ID | `your-project-id` | No |
-| `GOOGLE_CLOUD_PROJECT_NUMBER` | Project number (used for the compute service-account email) | `your-project-number` | No |
+| `GOOGLE_CLOUD_PROJECT` | GCP project ID | `your-project-id` | Identifier |
+| `GOOGLE_CLOUD_PROJECT_NUMBER` | Project number (used for the compute service-account email) | `your-project-number` | Identifier |
 | `GOOGLE_CLOUD_LOCATION` | Vertex AI model endpoint; `global` unlocks preview models. Not the Cloud Run region | `global` | No |
 | `CLOUD_RUN_REGION` | Cloud Run and Agent Engine region; must be a real region (not `global`) | `us-central1` | No |
-| `GCS_IMAGES_BUCKET` | Bucket for generated images | `your-project-id-campaign-images` | No |
-| `SIGNING_SERVICE_ACCOUNT` | Optional SA email to sign image URLs when running locally with user ADC | empty | No (an identifier) |
+| `GCS_IMAGES_BUCKET` | Bucket for generated images | `your-project-id-campaign-images` | Identifier |
+| `SIGNING_SERVICE_ACCOUNT` | Optional service-account email to sign image URLs when running locally with user ADC | empty | Identifier |
 | `GOOGLE_GENAI_USE_VERTEXAI` | Route `google-genai` through Vertex AI | `1` | No |
 | `GEMINI_MODEL` | Text model for all agents | `gemini-3-flash-preview` | No |
 | `GEMINI_IMAGE_MODEL` | Native image model (Designer) | `gemini-3.1-flash-image` | No |
@@ -354,18 +356,26 @@ Configuration is driven by `workshop/starter/.env` (copied from `.env.example`).
 | `OTEL_PYTHON_LOGGING_AUTO_INSTRUMENTATION_ENABLED` | OTel log auto-instrumentation | `true` | No |
 | `OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT` | Capture GenAI message content in traces | `true` | No |
 | `ADK_CAPTURE_MESSAGE_CONTENT_IN_SPANS` | Capture message content in ADK spans | `true` | No |
-| `COPYWRITER_AGENT_URL` | Copywriter Cloud Run URL | empty (auto-populated) | No |
-| `CRITIC_AGENT_URL` | Critic Cloud Run URL | empty (auto-populated) | No |
-| `DESIGNER_AGENT_URL` | Designer Cloud Run URL | empty (auto-populated) | No |
-| `PM_AGENT_URL` | Project Manager Cloud Run URL | empty (auto-populated) | No |
-| `STRATEGIST_AGENT_URL` | Brand Strategist Cloud Run URL | empty (auto-populated) | No |
-| `AGENT_ENGINE_ID` | Deployed Agent Engine ID (needed by `run_campaign.py`) | empty (auto-populated) | No |
-| `AGENT_ENGINE_RESOURCE_NAME` | Full Agent Engine resource name | empty (auto-populated) | No |
-| `NOTION_TOKEN` | Notion API token (optional) | empty | **Yes** |
-| `NOTION_PROJECT_DATABASE_ID` | Notion projects database ID (optional) | empty | Sensitive |
-| `NOTION_TASKS_DATABASE_ID` | Notion tasks database ID (optional) | empty | Sensitive |
+| `COPYWRITER_AGENT_URL` | Copywriter Cloud Run URL | empty (auto-populated) | Identifier |
+| `CRITIC_AGENT_URL` | Critic Cloud Run URL | empty (auto-populated) | Identifier |
+| `DESIGNER_AGENT_URL` | Designer Cloud Run URL | empty (auto-populated) | Identifier |
+| `PM_AGENT_URL` | Project Manager Cloud Run URL | empty (auto-populated) | Identifier |
+| `STRATEGIST_AGENT_URL` | Brand Strategist Cloud Run URL | empty (auto-populated) | Identifier |
+| `AGENT_ENGINE_ID` | Deployed Agent Engine ID (needed by `run_campaign.py`) | empty (auto-populated) | Identifier |
+| `AGENT_ENGINE_RESOURCE_NAME` | Full Agent Engine resource name | empty (auto-populated) | Identifier |
+| `NOTION_TOKEN` | Notion API token (optional) | empty | **Secret** |
+| `NOTION_PROJECT_DATABASE_ID` | Notion projects database ID (optional) | empty | Identifier (stored as a secret) |
+| `NOTION_TASKS_DATABASE_ID` | Notion tasks database ID (optional) | empty | Identifier (stored as a secret) |
 
-At deploy time the three `NOTION_*` values are written to **Secret Manager** as `notion-token`, `notion-project-db-id`, and `notion-tasks-db-id`, and injected into the Project Manager via `--set-secrets`.
+At deploy time the three `NOTION_*` values are written to **Secret Manager** as `notion-token`, `notion-project-db-id`, and `notion-tasks-db-id`, and injected into the Project Manager via `--set-secrets`; only the Project Manager's service account can read them.
+
+Orchestrator settings that are not in `.env.example` (set on the engine by `deploy_orchestrator.py`, optional overrides):
+
+| Variable | Configures | Default | Sensitive |
+|---|---|---|---|
+| `A2A_AUTH` | `google_id_token` sends a Google ID token with each A2A call; `none` for local specialists | `google_id_token` on the engine, `none` locally | No |
+| `MAX_REVISION_ROUNDS` | Revision rounds the gate allows before NOT APPROVED | `2` | No |
+| `MAX_ORCHESTRATOR_LLM_CALLS` | Cap on the orchestrator's own model calls per request | `60` | No |
 
 ### Knobs (where to change behavior)
 
@@ -374,9 +384,9 @@ At deploy time the three `NOTION_*` values are written to **Secret Manager** as 
 | Text model for all agents | `GEMINI_MODEL` in `.env` (required: there is no code fallback; agents fail at start without it) |
 | Image model | `GEMINI_IMAGE_MODEL` in `.env` (required: the Designer's tool returns an error without it) |
 | Retry attempts and backoff | `agents/<specialist>/retry.py` (`attempts=3`); `agents/creative_director/retry.py` (`attempts=5`) |
-| Orchestrator generation limits | inline `GenerateContentConfig` at `creative_director/agent.py:L73-L81` (`max_output_tokens`, `temperature`, `timeout`) |
-| Revision-loop behavior | the orchestrator instruction `SYSTEM_INSTRUCTION_TEMPLATE` at `creative_director/prompt.py:L7-L543` |
-| Cloud Run resources (memory, CPU, timeout, scaling) | `deploy_single_agent` flags at `deploy/deploy_all_specialists.py:L183-L291` |
+| Orchestrator generation limits | the inline `GenerateContentConfig` in `agents/creative_director/agent.py` (`max_output_tokens`, `temperature`, `timeout`) and `MAX_ORCHESTRATOR_LLM_CALLS` |
+| Revision-loop behavior | `MAX_REVISION_ROUNDS`; the rules are enforced in `agents/creative_director/campaign_gate.py` and described to the model in `agents/creative_director/prompt.py` |
+| Cloud Run resources (memory, CPU, timeout, scaling) | the `deploy_single_agent` flags in `deploy/deploy_all_specialists.py` |
 | Caption count and tone | the Copywriter Skill at `agents/copywriter/skills/instagram-copywriting/SKILL.md` |
 
 ## Running the App
@@ -421,7 +431,7 @@ bash deploy/teardown_gcp.sh   # interactive; asks for confirmation
 
 This repository is the starter for a guided codelab. The recommended path:
 
-1. **Open the codelab.** Read the steps at https://ani-in.github.io/Multi-Agent-Creative-Studio/. It walks through each agent in order.
+1. **Open the codelab (upstream).** Read the steps at https://ani-in.github.io/Multi-Agent-Creative-Studio/. It walks through each agent in order; this fork adds authentication, a code gate and the verification described in [project-docs/README.md](project-docs/README.md).
 2. **Configure your environment.** `cp .env.example .env`, fill in `GOOGLE_CLOUD_PROJECT`, `GOOGLE_CLOUD_PROJECT_NUMBER`, `CLOUD_RUN_REGION`, and `GCS_IMAGES_BUCKET`, then `gcloud auth application-default login`.
 3. **Build the agents.** Each `agents/<name>/agent.py` has numbered `# TODO` comments. Fill them in as the codelab directs: write the Brand Strategist instruction and add `google_search`; load the `instagram-copywriting` Skill into the Copywriter; implement the Designer's image-generation tool body; implement the Critic's image review; write the Project Manager instruction and optional Notion MCP toolset; and wire the Creative Director's remote A2A agents.
 4. **Run a specialist locally** to check it: `uv run adk web agents --allow_origins='*'`.
@@ -431,25 +441,27 @@ This repository is the starter for a guided codelab. The recommended path:
 
 ## Code Walkthrough
 
-All paths below are relative to `workshop/starter/`. Line ranges match the current code.
+All paths below are relative to `workshop/starter/`. References name files and functions rather than line numbers, so they stay valid as the code changes.
 
-**Specialist agents (`agents/<name>/agent.py`).** Each specialist is an ADK `Agent` exported as `root_agent`, using the `GEMINI_MODEL` env value (required, no code fallback), and ending with an A2A server bootstrap in its `__main__` block.
+**Specialist agents (`agents/<name>/agent.py`).** Each specialist is an ADK `Agent` exported as `root_agent`, using the `GEMINI_MODEL` env value (required, no code fallback), and starts its own A2A server in its `__main__` block with a minimal agent card (no instructions or IDs published).
 
-- **Brand Strategist** (`brand_strategist/agent.py`, 69 lines): research-only agent; `root_agent` at `agent.py:L42-L49`, intended to use the `google_search` tool. A2A bootstrap at `agent.py:L54-L69`.
-- **Copywriter** (`copywriter/agent.py`, 67 lines): writes three caption variations; system instruction at `agent.py:L24-L35`, `root_agent` at `agent.py:L37-L44`. It loads the `instagram-copywriting` Skill as a `SkillToolset`.
-- **Designer** (`designer/agent.py`, 86 lines): system instruction at `agent.py:L18-L51`; registers `FunctionTool(func=generate_image)`. The tool itself, `generate_image`, is at `designer/image_gen_tool.py:L11-L101` and calls the image model named in `GEMINI_IMAGE_MODEL`, then uploads to GCS and returns a `gcs_uri`.
-- **Critic** (`critic/agent.py`, 115 lines): system instruction at `agent.py:L18-L77` defines the 1 to 10 rubric and the parseable `POSTS / VISUALS / OVERALL` output; registers `FunctionTool(func=review_image)`. The reviewer, `review_image`, is at `critic/image_review_tool.py:L31-L99` and uses Gemini with a forced structured-JSON response (pydantic models at `image_review_tool.py:L10-L28`).
-- **Project Manager** (`project_manager/agent.py`, 185 lines): built by `create_project_manager_agent()` (`agent.py:L120-L163`), which chooses a no-Notion branch or a Notion-MCP branch. The `after_tool_callback` `handle_notion_error` (`agent.py:L20-L57`) rewrites Notion 400/404 errors into recovery hints. Instruction builder `get_system_instruction` is at `agent.py:L60-L117`.
+- **Brand Strategist** (`brand_strategist/agent.py`): research only, with the `google_search` tool and the current year in queries (`build_instruction`); `flag_missing_grounding` appends a visible warning when an answer has no search grounding.
+- **Copywriter** (`copywriter/agent.py`): writes three caption variations by loading the `instagram-copywriting` Skill through a `SkillToolset`; no caption rules are hardcoded.
+- **Designer** (`designer/agent.py`, `designer/image_gen_tool.py`): `generate_image` calls the image model named in `GEMINI_IMAGE_MODEL` directly (not as an agent), injects the 1:1 or 4:5 format and composition rules into the prompt (`build_image_prompt`), uploads to Cloud Storage and returns a `gcs_uri`. The Designer's final reply is built in code from the recorded results.
+- **Critic** (`critic/agent.py`, `critic/image_review_tool.py`): returns the strict `POSTS / VISUALS / OVERALL` verdict; calls `review_image` for every image (structured JSON from Gemini; a broken brief visual rule caps the score at 6); `enforce_verdict` recomputes the fields that follow from the reviews.
+- **Project Manager** (`project_manager/agent.py`): built by `create_project_manager_agent()`, which always produces a text timeline and adds the Notion MCP toolset when configured. `handle_notion_error` and `handle_notion_exception` turn Notion errors into masked recovery hints; `make_notion_arg_repair` fixes known argument mistakes and allows page creation only in the two configured databases.
 
-**Orchestrator (`agents/creative_director/`).** Built by `create_creative_director()` (`agent.py:L27-L117`) and exported as `root_agent, root_app` (`agent.py:L120`). Local tools `display_image` and `get_image_links` are registered first (`agent.py:L40-L43`); the remote specialists are added as `RemoteA2aAgent`-wrapped `AgentTool`s read from the `*_AGENT_URL` env vars. Generation limits are set inline (`agent.py:L73-L81`). The orchestration logic, including the revision workflow, lives in `prompt.py:L7-L543`. Helper tools: `display_image_tool.py:L8-L43` saves a GCS image as an ADK artifact; `get_image_links_tool.py:L7-L96` mints short-lived signed URLs.
+**Orchestrator (`agents/creative_director/`).** `create_creative_director()` in `agent.py` builds `root_agent` and `root_app`. Each specialist is a `RemoteA2aAgent` (URL from its `*_AGENT_URL` env var, authenticated with a Google ID token) wrapped as an agent tool; no specialist logic is copied in. `campaign_gate.py` runs around every tool call: call order, the verdict gate before the Project Manager, the revision cap, the image budget, re-asks, and the context it appends (the original brief, the exact captions, the current images). `verdict_contract.py` parses the Critic's verdict and fails closed. `prompt.py` describes the workflow to the model. Helper tools: `display_image_tool.py` and `get_image_links_tool.py` (short-lived signed URLs).
 
-**Configuration and deploy (`deploy/`).** `env_utils.py` loads and validates `.env` (`L27-L68`, `L71-L92`). `deploy_all_specialists.py` deploys the five Cloud Run services; `deploy_single_agent` (`L183-L291`) issues the `gcloud run deploy` with memory, CPU, timeout, and scaling flags, and `main_async` (`L474-L537`) is the entry point. `deploy_orchestrator.py` wraps the orchestrator in an `AdkApp` and calls `agent_engines.create(...)`; the core is `deploy_orchestrator` (`L91-L296`) with the CLI entry at `L411-L476`.
+**Configuration and deploy (`deploy/`).** `env_utils.py` loads and validates `.env` (`load_env_file`, `validate_required_vars`) and writes service URLs back. `deploy_all_specialists.py` creates the service accounts (`ensure_service_accounts`), deploys each Cloud Run service (`deploy_single_agent`, IAM-only) and grants the orchestrator `roles/run.invoker` (`grant_invoker`). `deploy_orchestrator.py` wraps the app in `AdkApp` and creates or updates the Agent Engine (`deploy_orchestrator`; `--action update`, `--dry-run`). `teardown_gcp.sh` removes everything.
 
-**Running a campaign (`run_campaign.py`).** The brief is defined at `run_campaign.py:L29-L38`; the flow (`L12-L48`) reads `AGENT_ENGINE_ID`, gets the deployed engine, creates a session, and streams the response.
+**Running a campaign (`run_campaign.py`).** Reads `AGENT_ENGINE_ID`, gets the deployed engine, creates a session, sends the built-in `campaign_brief` and streams the response.
+
+**Verification (`scripts/`).** `verify_m2.py` to `verify_m6.py` run the live checks per milestone; `test_m3_designer_offline.py` to `test_m6_offline.py` run offline (no cloud calls); `demo_revision_loop.py` is a scripted, offline demo of the gate.
 
 ## Sample Data and Things to Try
 
-`run_campaign.py` ships a built-in brief (an EcoFlow smart-water-bottle Instagram campaign, `run_campaign.py:L29-L38`). Edit that string, or chat with the orchestrator in ADK web, to try your own.
+`run_campaign.py` ships a built-in brief (an EcoFlow smart-water-bottle Instagram campaign, the `campaign_brief` string). Edit that string, or chat with the orchestrator in ADK web, to try your own.
 
 | Try this brief | What it exercises |
 |---|---|
@@ -467,12 +479,12 @@ Reference material the Copywriter draws on lives in `agents/copywriter/skills/in
 |---|---|
 | Use a different text or image model | `GEMINI_MODEL` / `GEMINI_IMAGE_MODEL` in `.env` (both required) |
 | Change how many caption variations are produced or their tone | `agents/copywriter/skills/instagram-copywriting/SKILL.md` |
-| Tune the revision loop (limits, when to re-run whom) | `agents/creative_director/prompt.py:L7-L543` |
-| Adjust the Critic's scoring rubric or output format | `agents/critic/agent.py:L18-L77` |
-| Change image aspect ratio handling | `agents/designer/image_gen_tool.py:L11-L101` |
+| Tune the revision loop (limits, when to re-run whom) | `MAX_REVISION_ROUNDS`, and the rules in `agents/creative_director/campaign_gate.py` |
+| Adjust the Critic's scoring rubric or output format | the instruction in `agents/critic/agent.py` (the output format is parsed by `agents/creative_director/verdict_contract.py`, so change both together) |
+| Change image aspect ratio handling | `build_image_prompt` in `agents/designer/image_gen_tool.py` |
 | Change retry attempts / backoff | `agents/<specialist>/retry.py` and `agents/creative_director/retry.py` |
-| Resize Cloud Run instances (memory, CPU, scaling) | `deploy/deploy_all_specialists.py:L183-L291` |
-| Add or remove a specialist | register a new `agent.py` plus Dockerfile, add it to the agents list in `deploy/deploy_all_specialists.py:L32-L58`, and wire its `*_AGENT_URL` into the orchestrator |
+| Resize Cloud Run instances (memory, CPU, scaling) | `deploy_single_agent` in `deploy/deploy_all_specialists.py` |
+| Add or remove a specialist | register a new `agent.py` plus Dockerfile, add it to the `AGENTS` list in `deploy/deploy_all_specialists.py`, and wire its `*_AGENT_URL` into the orchestrator |
 
 ## Cost Notes
 
@@ -555,12 +567,12 @@ fills `get_image_links` with the Designer's recorded `gs://` paths (in M6 the mo
 | Symptom | Likely cause and fix |
 |---|---|
 | `google.auth ... could not automatically determine credentials` | Application Default Credentials are not set. Run `gcloud auth application-default login` and confirm `gcloud config get-value project`. |
-| `ValueError: Missing required environment variables` from `env_utils.py` | `PROJECT_ID` or `REGION` is unresolved. Set `GOOGLE_CLOUD_PROJECT` and `CLOUD_RUN_REGION` in `.env` (`validate_required_vars`, `env_utils.py:L71-L92`). |
+| `ValueError: Missing required environment variables` from `env_utils.py` | `PROJECT_ID` or `REGION` is unresolved. Set `GOOGLE_CLOUD_PROJECT` and `CLOUD_RUN_REGION` in `.env` (`validate_required_vars`). |
 | Specialist deploy stalls or errors on Cloud Build polling | Cloud Build polling is limited to 60 requests/minute; the script deploys agents **sequentially** by design. If you still hit it, wait a minute and re-run `deploy_all_specialists.py`. |
-| Image generation fails or returns no bytes | Check that `GEMINI_IMAGE_MODEL` is available in your `GOOGLE_CLOUD_LOCATION` (use `global` for preview models). Note the image model does not support function calling (`designer/image_gen_tool.py:L36`). The designer retries on quota errors via `retry.py`. |
-| `403` or unreachable when the orchestrator calls a specialist | Ensure each service deployed with `--allow-unauthenticated`, the `*_AGENT_URL` values are populated in `.env`, and the A2A host config (`PUBLIC_HOST`, `PUBLIC_PORT=443`, `PROTOCOL=https`) was set by the deploy script. |
-| Notion calls fail with 400/404 | `handle_notion_error` (`project_manager/agent.py:L20-L57`) injects hints: set the database parent with `database_id` (not `page_id`), do not set people/person properties, and confirm `NOTION_TOKEN` plus both database IDs are in Secret Manager and the integration is shared with those databases. The text timeline is still produced regardless. |
-| Signed image URLs fail when running locally | Set `SIGNING_SERVICE_ACCOUNT` to an SA email and grant your account `roles/iam.serviceAccountTokenCreator`; otherwise `get_image_links` falls back to public URLs. |
+| Image generation fails or returns no bytes | Check that `GEMINI_IMAGE_MODEL` is available in your `GOOGLE_CLOUD_LOCATION` (use `global` for preview models). Note the image model does not support function calling, so it is called from the tool, not as an agent (see the comment in `designer/image_gen_tool.py`). The designer retries on quota errors via `retry.py`. |
+| `403` or unreachable when the orchestrator calls a specialist | The specialists are IAM-only (`--no-allow-unauthenticated`). Check that the orchestrator's service account (`cs-creative-director`) holds `roles/run.invoker` on each service (the deploy script grants it), that the engine has `A2A_AUTH=google_id_token` (set by `deploy_orchestrator.py`), that the `*_AGENT_URL` values are populated, and that the agent-card host config (`PUBLIC_HOST`, `PUBLIC_PORT=443`, `PROTOCOL=https`) was set by the deploy script. To call a deployed specialist yourself, send `gcloud auth print-identity-token` as a bearer token from an account that holds `roles/run.invoker`. |
+| Notion calls fail with 400/404 | `handle_notion_error` in `project_manager/agent.py` injects hints: set the database parent with `database_id` (not `page_id`), do not set people/person properties, and confirm `NOTION_TOKEN` plus both database IDs are in Secret Manager and the integration is shared with those databases. The text timeline is still produced regardless. |
+| Signed image URLs fail when running locally | Set `SIGNING_SERVICE_ACCOUNT` to a service-account email and grant your account `roles/iam.serviceAccountTokenCreator`. Without a signer, `get_image_links` returns unsigned links, which do not open because the bucket is not public. On Agent Engine the orchestrator's own service account signs them. |
 | `run_campaign.py` cannot find the engine | `AGENT_ENGINE_ID` is empty. Deploy the orchestrator first (`deploy_orchestrator.py --action deploy`), which writes it back to `.env`. |
 
 ## Project Structure
@@ -572,16 +584,19 @@ fills `get_image_links` with the Designer's recorded `gs://` paths (in M6 the mo
 │   ├── codelab.json            Codelab metadata
 │   ├── .nojekyll               Serve files as-is on GitHub Pages
 │   └── img/                    Codelab images (referenced with relative paths)
+├── CLAUDE.md                   Working rules for the AI coding assistant used on this project (milestone workflow, secret handling, design constraints)
 ├── LICENSE                     Apache License 2.0
-├── README.md                   This file
+├── README.md                   This file: setup, run, verify and teardown
+├── project-docs/               Project story and evidence: reading guide (README.md), rubric, milestones, plan, per-milestone evidence, architecture diagrams
 └── workshop/
     ├── README.md               Workshop facilitator notes
     ├── setup_inspector.sh       Sets up the A2A Inspector for debugging agent cards
     ├── diagrams/               Screenshots, GIFs, and the architecture diagram
-    └── starter/                Participant starting point (guided TODOs)
+    └── starter/                Application code (began as the workshop's guided TODOs; now implemented)
         ├── .env.example         Configuration template
         ├── pyproject.toml       Root dependencies (Python >=3.11)
         ├── run_campaign.py      Runs an end-to-end campaign against the deployed orchestrator
+        ├── scripts/             Verification (verify_m*.py), offline tests, masking and secret scan
         ├── agents/
         │   ├── brand_strategist/    Audience and competitor research (google_search)
         │   ├── copywriter/          Captions; includes the instagram-copywriting ADK Skill
@@ -600,8 +615,10 @@ fills `get_image_links` with the Designer's recorded `gs://` paths (in M6 the mo
 
 - **Secrets** (the Notion token and database IDs) are stored in Google Cloud **Secret Manager** at deploy time, never committed. `.env` is for local development and is git-ignored; only `.env.example` (with placeholders) is tracked.
 - **Application Default Credentials** drive local access; do not commit service-account keys. Use `gcloud auth application-default login`.
-- **Public endpoints.** The workshop deploys specialists with `--allow-unauthenticated` for simplicity. For anything beyond a workshop, require authentication and put the services behind IAM or an API gateway.
-- **Signed URLs** for images are short-lived (one hour) and minted on demand (`get_image_links_tool.py:L7-L96`).
+- **Authenticated A2A, IAM-only services.** The five specialists are deployed with `--no-allow-unauthenticated`, each with its own service account (`cs-<service>`). Only the orchestrator's service account (`cs-creative-director`) holds `roles/run.invoker` on them, and the orchestrator sends a Google ID token with every A2A call. Cloud Build uses a dedicated service account (`cs-builder`). Each service account has only the roles it needs (Vertex AI user and log writer; object creator on the images bucket for the Designer; Secret Manager access to the Notion secrets for the Project Manager only).
+- **Upstream history.** The original workshop deployed the specialists with `--allow-unauthenticated` (public endpoints) for simplicity; the [original architecture image](#architecture) still shows that design. This fork no longer does.
+- **Output masking and secret scan.** Commands that may print identifiers are piped through `scripts/mask_output.py`, and `scripts/check_secrets.py` runs as a git pre-push hook against tokens, configured IDs, signed-URL parameters, Agent Engine IDs and local home paths.
+- **Signed URLs** for images are short-lived (one hour) and minted on demand by `agents/creative_director/get_image_links_tool.py`; the paths are filled from the Designer's recorded output.
 
 A dedicated `SECURITY.md` describes how to report a vulnerability: see [SECURITY.md](SECURITY.md).
 
@@ -615,7 +632,7 @@ Licensed under the Apache License 2.0. See [LICENSE](LICENSE) and [NOTICE](NOTIC
 
 ## Acknowledgments
 
-- **Original codelab** by Saoussen Chaabnia and Mete Atamel, adapted and maintained here by Animesh.
+- **Original codelab** by Saoussen Chaabnia and Mete Atamel, adapted by Animesh in the upstream repository [ANI-IN/Multi-Agent-Creative-Studio](https://github.com/ANI-IN/Multi-Agent-Creative-Studio). This fork builds on it.
 - **[Google ADK](https://google.github.io/adk-docs/)** for the agent framework, Skills, and A2A server support.
 - **[A2A protocol](https://github.com/a2aproject)** and the **[A2A Inspector](https://github.com/a2aproject/a2a-inspector)** for agent-to-agent communication and debugging.
 - **[Model Context Protocol](https://modelcontextprotocol.io/)** and the **[Notion MCP server](https://github.com/makenotion/notion-mcp-server)** for the project-tracking integration.

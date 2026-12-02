@@ -14,7 +14,7 @@ Please include enough detail to reproduce the issue and, if possible, a suggeste
 This is an educational workshop project. A few things to keep in mind when running it:
 
 - Secrets (such as `NOTION_TOKEN`) belong in Google Cloud Secret Manager or a local, git-ignored `.env`, never in committed files. Only `.env.example` with placeholder values is tracked.
-- The workshop deploys specialist services with `--allow-unauthenticated` for convenience. Do not use that setting for anything beyond a throwaway workshop project; require authentication and restrict access with IAM.
+- The specialist services are deployed IAM-only (`--no-allow-unauthenticated`), each with its own service account; only the orchestrator's service account may invoke them, and it sends a Google ID token with every A2A call. (The original upstream workshop used `--allow-unauthenticated` for convenience; this fork does not.)
 - Use Application Default Credentials (`gcloud auth application-default login`) rather than long-lived service-account keys.
 - Generated image URLs are short-lived signed URLs (one hour by default).
 

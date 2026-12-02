@@ -1,5 +1,7 @@
 # Project Milestones & FAQ (from course guide)
 
+> **Note:** this is the unmodified course material. This project deploys the specialists with IAM-only authentication instead of `--allow-unauthenticated` (see the [README's Security Notes](../README.md#security-notes)).
+
 This document breaks your capstone into six sequential milestones. Each milestone builds on the previous one, so complete them in order. After the milestones, you will find a comprehensive FAQ section covering architecture decisions, deployment tips, edge cases, and submission questions.
 
 **💡 Recommended Approach**
